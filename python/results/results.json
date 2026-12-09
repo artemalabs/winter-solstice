@@ -1,0 +1,161 @@
+{
+  "env": {
+    "cpu": "AMD Ryzen 7 3700X 8-Core Processor",
+    "python": "3.12.3",
+    "openssl": "OpenSSL 3.0.13 30 Jan 2024",
+    "date": "2026-12-09",
+    "native_sha256_ns": 162.27425419969828
+  },
+  "runs": 30,
+  "grind_samples": 1000,
+  "results": [
+    {
+      "name": "A",
+      "p": {
+        "LOG2_L": 16,
+        "N": 8,
+        "G": 128,
+        "ADDR": 160,
+        "SKL": 128,
+        "NONCE_BYTES": 4
+      },
+      "a": {
+        "L": 65536,
+        "CHK_TARGET": 262140,
+        "grind_p": 7.314530630749809e-06,
+        "grind_expected_tries": 136714.17217067425,
+        "log2_grind": 17.060803278906484,
+        "log2_valid_digests": 110.93919672109351,
+        "log10_p_nonce_exhausted": -13643.701957529294,
+        "log10_p_nonce_exhausted_2byte": -0.20818637020155784,
+        "sig_bytes": 148,
+        "pk_bytes": 20,
+        "sk_bytes": 144,
+        "table_bytes": 8388608,
+        "hash_keygen": 524289,
+        "hash_verify_chain": 262140,
+        "hash_verify_total": 262142,
+        "sec_forge": 128,
+        "sec_keyonly": 160,
+        "sec_signer_collision": 72.53040163945325,
+        "sec_hpk_collision": 80.0
+      },
+      "m": {
+        "params": {
+          "LOG2_L": 12,
+          "N": 6,
+          "G": 72,
+          "ADDR": 160,
+          "SKL": 128,
+          "INDEX_BYTES": 4,
+          "NONCE_BYTES": 4,
+          "CHK_TARGET": 12285
+        },
+        "keygen_s": {
+          "mean": 0.022373590789114436,
+          "median": 0.022569728491362184,
+          "p95": 0.023134062066674232,
+          "max": 0.025383471976965666,
+          "n": 30
+        },
+        "sign_s": {
+          "mean": 0.011937534696577738,
+          "median": 0.006846899574156851,
+          "p95": 0.023719426011666656,
+          "max": 0.0595832800026983,
+          "n": 30
+        },
+        "verify_s": {
+          "mean": 0.011039319436531515,
+          "median": 0.011122913449071348,
+          "p95": 0.012032188009470701,
+          "max": 0.01240806607529521,
+          "n": 30
+        },
+        "sign_tries": {
+          "mean": 7472.01359223301,
+          "median": 5373.5,
+          "p95": 22816,
+          "max": 47766,
+          "n": 1030
+        },
+        "frac_within_2byte": 1.0,
+        "chain_step_us": 0.9489983349340037
+      }
+    },
+    {
+      "name": "B",
+      "p": {
+        "LOG2_L": 12,
+        "N": 6,
+        "G": 72,
+        "ADDR": 160,
+        "SKL": 128,
+        "NONCE_BYTES": 4
+      },
+      "a": {
+        "L": 4096,
+        "CHK_TARGET": 12285,
+        "grind_p": 0.00013427734738797898,
+        "grind_expected_tries": 7447.272525503611,
+        "log2_grind": 12.862496437163097,
+        "log2_valid_digests": 59.137503562836905,
+        "log10_p_nonce_exhausted": -250481.74803548312,
+        "log10_p_nonce_exhausted_2byte": -3.8220481572797107,
+        "sig_bytes": 67,
+        "pk_bytes": 20,
+        "sk_bytes": 105,
+        "table_bytes": 221184,
+        "hash_keygen": 24577,
+        "hash_verify_chain": 12285,
+        "hash_verify_total": 12287,
+        "sec_forge": 72,
+        "sec_keyonly": 160,
+        "sec_signer_collision": 42.43124821858155,
+        "sec_hpk_collision": 80.0
+      },
+      "m": {
+        "params": {
+          "LOG2_L": 12,
+          "N": 6,
+          "G": 72,
+          "ADDR": 160,
+          "SKL": 128,
+          "INDEX_BYTES": 4,
+          "NONCE_BYTES": 4,
+          "CHK_TARGET": 12285
+        },
+        "keygen_s": {
+          "mean": 0.023135867342352866,
+          "median": 0.0230742470594123,
+          "p95": 0.023654741002246737,
+          "max": 0.02454871602822095,
+          "n": 30
+        },
+        "sign_s": {
+          "mean": 0.011327863969684888,
+          "median": 0.007472197466995567,
+          "p95": 0.022292805020697415,
+          "max": 0.06407694204244763,
+          "n": 30
+        },
+        "verify_s": {
+          "mean": 0.011396416664744417,
+          "median": 0.011334366514347494,
+          "p95": 0.011825536959804595,
+          "max": 0.011958757997490466,
+          "n": 30
+        },
+        "sign_tries": {
+          "mean": 7244.906796116505,
+          "median": 5041.0,
+          "p95": 21566,
+          "max": 44971,
+          "n": 1030
+        },
+        "frac_within_2byte": 1.0,
+        "chain_step_us": 0.9376417798921466
+      }
+    }
+  ]
+}

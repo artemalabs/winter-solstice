@@ -1,0 +1,32 @@
+{
+  "params": {
+    "LOG2_L": 12,
+    "N": 6,
+    "G": 72,
+    "ADDR": 160,
+    "SKL": 128,
+    "INDEX_BYTES": 4,
+    "NONCE_BYTES": 4,
+    "CHK_TARGET": 12285
+  },
+  "hpk": "6649d7bfea58e9e9cd839a296bcc0a05b838e83e",
+  "signature": {
+    "salt": "0999be000c3254b09f",
+    "nonce": 2922,
+    "s": [
+      "b59d7738237485f456",
+      "bf4dcbbef05dae39e5",
+      "d7fdab9585f36920a4",
+      "d0a7863de41171fd25",
+      "c9f9c7f63f88eb3b4c",
+      "f391642d7151b2f6a3"
+    ]
+  },
+  "signature_bin": "0999be000c3254b09f00000b6ab59d7738237485f456bf4dcbbef05dae39e5d7fdab9585f36920a4d0a7863de41171fd25c9f9c7f63f88eb3b4cf391642d7151b2f6a3",
+  "sig_bytes": 67,
+  "stats": {
+    "nonce_tries": 2923,
+    "keygen_s": 0.0231,
+    "sign_s": 0.0062
+  }
+}
