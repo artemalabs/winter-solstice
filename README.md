@@ -30,21 +30,22 @@ The Python code is the reference. If the two disagree, Python is right until sho
 | N | number of chains, and of digits in the digest |
 | G | truncation length ("girth") of every chain value and of the salt, in bits |
 | ADDR | address length, 160 bits |
-| T | target digit sum, N(L−1)/2 by default |
+| T | target digit sum; by default the mean, ⌈N(L−1)/2⌉ |
+| ν | nonce length, 3 bytes |
 
-**Hash functions** (all SHA-256, truncated; integers are big-endian)
+**Hash functions** (all SHA-256, truncated; integers are big-endian, `<x>_n` is x in n bytes)
 
 ```
 chain step   F(k, j, S, v) = Trunc_G( SHA256( <k>_4 || <j>_4 || S || v ) )
-digest       D = Trunc_{wN}( SHA256( S || M || HPK || <nonce>_4 ) )   -> N digits d_j in [0, L-1]
+digest       D = Trunc_{wN}( SHA256( S || M || HPK || <nonce>_3 ) )   -> N digits d_j in [0, L-1]
 address      HPK = Trunc_160( SHA256( y_0 || y_1 || ... || y_{N-1} ) )
 ```
 
 **Algorithms**
 - **Keygen:** pick secrets x_j and a salt S. Chain j starts at F(0, j, S, x_j) and runs up to
   position L−1. Its top value y_j is the chain's public key. The address is the hash of all the y_j.
-- **Sign:** try nonces until the digest's digits sum exactly to T (about 2.5·L·√(N/12) tries on
-  average). Reveal the chain value at position d_j on each chain.
+- **Sign:** try nonces until the digest's digits sum exactly to T (2,600 to 2,700 tries on average
+  at the mean target for the sets below). Reveal the chain value at position d_j on each chain.
   Signature = `S || nonce || s_0 || ... || s_{N-1}`.
 - **Verify:** recompute D and check that its digits sum to T. Walk each chain from d_j up to L−1,
   hash the tops and compare the result with the address. The work is always exactly
@@ -58,13 +59,19 @@ enough on the chains to allow forgery. Each address must sign exactly once.
 
 **Parameter sets**
 
-| Set | w | N | G | Signature | Verify (compressions) | Expected nonce tries | Status |
-|---|---|---|---|---|---|---|---|
-| **A** | 16 | 8 | 128 | **148 B** | 262,144 | 136,714 | main set, ~128-bit security |
-| B | 12 | 6 | 72 | 67 B | 12,287 | 7,447 | **dropped**: 72-bit security is too weak in flight |
+Both sets give about 128-bit security. Each comes with two targets: T at the mean, where signing
+needs the fewest nonce tries, and T raised (A+ and B+) so that a full block of signatures verifies
+on a Raspberry Pi 4 no slower than a worst-case block of Schnorr signatures.
 
-Set B remains in the code for comparison only. A cheaper-to-verify 128-bit set (w = 10, N = 13,
-228 B) is under discussion; see the notes at the end.
+| Set | w | N | G | Signature | Target T | Verify (compressions) | Expected nonce tries |
+|---|---|---|---|---|---|---|---|
+| **A**  | 10 | 12 | 120 | **198 B** | 6,138 (mean) | 6,143 | 2,599 |
+| **A+** | 10 | 12 | 120 | **198 B** | 8,952 | 3,329 | 120,130 |
+| B  | 10 | 13 | 128 | 227 B | 6,650 (mean) | 6,655 | 2,703 |
+| B+ | 10 | 13 | 128 | 227 B | 9,711 | 3,594 | 181,864 |
+
+Signature size is G/8 + ν + N·G/8 bytes. Verification costs N(L−1) − T chain steps plus 5 or 6
+compressions for the digest and the address.
 
 ---
 
@@ -102,10 +109,10 @@ python3 bench.py --runs 30
 ```
 
 **Choosing parameters.** `wots.py` defaults to set A. To run another set without editing code, pass
-JSON in `WOTS_PARAMS`:
+JSON in `WOTS_PARAMS` (this example is set B+):
 
 ```bash
-WOTS_PARAMS='{"LOG2_L":12,"N":6,"G":72}' python3 test_wots.py
+WOTS_PARAMS='{"LOG2_L":10,"N":13,"G":128,"T":9711}' python3 test_wots.py
 ```
 
 `bench.py` does this for you: it runs each set from `paramsets.json` in its own subprocess, because
@@ -127,7 +134,7 @@ host/       ws_bench.py, which drives the board over USB; ref/ holds a copy of t
 
 ### `core/`: the library
 
-- `src/lib.rs`: `Params` (with `SET_A` and `SET_B`), `keygen`, `sign`, `grind`, `verify`,
+- `src/lib.rs`: `Params` (with `SET_A`, `SET_A_FAST`, `SET_B` and `SET_B_FAST`), `keygen`, `sign`, `grind`, `verify`,
   `serialize`/`deserialize`, and `derive_secret` for reproducible test keys. Hashing goes through a
   small `Sha256` trait, so the same code runs on software or hardware SHA. `Counting<H>` counts hash
   calls.
@@ -135,7 +142,7 @@ host/       ws_bench.py, which drives the board over USB; ref/ holds a copy of t
   RAM, writes 64-byte blocks, reads back only the words it needs, and can cache the state after a
   repeated first block (midstate).
 - Feature `soft` enables `SoftSha256`, which uses the `sha2` crate, for desktop use.
-- The limits are fixed at compile time: `MAX_N = 8`, `MAX_BYTES = 32`, `MAX_MSG = 512`.
+- The limits are fixed at compile time: `MAX_N = 16`, `MAX_BYTES = 32`, `MAX_MSG = 512`.
 
 Run the tests on your computer with stable Rust:
 
@@ -202,13 +209,17 @@ in Python.
 
 ## Measured performance
 
-| | Set A (148 B) | Set B (67 B) |
-|---|---|---|
-| ESP32-S3, 240 MHz, hardware SHA: verify | 1.34 s | 61 ms |
-| ESP32-S3: keygen | 2.68 s | 122 ms |
-| ESP32-S3: sign, mean (median) | 2.36 s (2.07 s) | 109 ms (104 ms) |
-| x86 Xeon 2.3 GHz with SHA-NI: verify | 14.2 ms | 0.76 ms |
-| Schnorr verify on the same x86 | 28 µs | 28 µs |
+| | A | A+ | B | B+ |
+|---|---|---|---|---|
+| ESP32-S3, 240 MHz, hardware SHA: verify | 33.7 ms | 18.3 ms | 35.0 ms | 18.9 ms |
+| ESP32-S3: keygen | 65.8 ms | 65.8 ms | 68.1 ms | 68.1 ms |
+| ESP32-S3: sign, mean (median) | 53 ms (48 ms) | 1.11 s (0.83 s) | 57 ms (51 ms) | 1.65 s (1.14 s) |
+| x86 Xeon 2.3 GHz with SHA-NI: verify, one core | 0.29 ms | 0.16 ms | 0.31 ms | 0.17 ms |
+| Raspberry Pi 4, four cores: full block of signatures | 8.5 s | 4.6 s | 8.5 s | 4.6 s |
+
+ESP32-S3 figures are from 100 runs on a SuperMini. For comparison, on the Raspberry Pi 4 a
+worst-case block of 80,000 Schnorr checks takes 4.6 s, and on the Xeon one Schnorr verification
+takes about 26 µs.
 
 Verification time is constant: every signature costs exactly V chain steps.
 Signing time varies with the number of nonce tries, which is roughly geometric.
@@ -217,7 +228,7 @@ Signing time varies with the number of nonce tries, which is roughly geometric.
 
 ## Conventions and pitfalls
 
-- Integers inside hashes (k, j, nonce) are 4-byte big-endian. Digest digits are read big-endian,
+- Integers inside hashes are big-endian: k and j take 4 bytes, the nonce 3. Digest digits are read big-endian,
   w bits at a time, from the top of the SHA-256 output.
 - Positions count from 0. Chain j starts at position 0 with F(0, j, S, x_j) and ends at L−1.
 - The salt is G bits long and is mixed into every chain step. It is part of the signature, and it
@@ -227,12 +238,15 @@ Signing time varies with the number of nonce tries, which is roughly geometric.
 - Any change to the construction means regenerating `core/tests/vectors.jsonl` from Python. Then run
   `cargo test` and `ws_bench.py vectors` on a board.
 
-## Open notes
+## Notes
 
-- **Verification cost.** Set A needs about 1,770 compressions per signature byte. Kudinov and Nick
-  (ePrint 2025/2203) treat about 2.6 as Schnorr-equivalent. A worst-case block of set A signatures
-  would take minutes of CPU. Cheaper 128-bit sets: 13 × 2^10 (228 B, about 3,800 compressions with
-  a raised target sum, near today's worst-case block time) and 19 × 2^7 (324 B, within the 2.6 limit).
-- Raising T lowers the verifier's work V and raises the signer's expected tries. The probability per
-  try is ν_{N,L}(V) / L^N, where ν counts the N-tuples in [0, L−1] that sum to V.
-- Supporting N > 8 needs `MAX_N` raised in `core/src/lib.rs`.
+- **Choosing T.** Raising T lowers the verifier's work N(L−1) − T and raises the signer's expected
+  tries. The probability per try is ν_{N,L}(T) / L^N, where ν counts the N-tuples in [0, L−1] that
+  sum to T. Security does not depend on T: a forger must still lower at least one digit, which means
+  inverting a chain step.
+- **Nonce length.** A 3-byte nonce gives 2^24 tries. Even at the raised targets the chance that no
+  nonce works is below 10^-40; a 2-byte nonce would fail for most messages at A+ and B+.
+- **Verification budget.** The raised targets come from the Raspberry Pi 4 bound
+  C_max = 0.02·ρ·(166 + |σ|) compressions, with ρ ≈ 460 SHA-256 compressions per Schnorr
+  verification on that board. See Section 5 and Appendix A of the paper.
+- Supporting N > 16 needs `MAX_N` raised in `core/src/lib.rs`.
