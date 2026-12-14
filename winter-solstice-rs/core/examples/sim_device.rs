@@ -76,7 +76,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     if s.len() % 2 != 0 { return None; }
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
 }
-fn set(s: Option<&str>) -> Option<Params> { match s { Some("A") => Some(SET_A), Some("B") => Some(SET_B), _ => None } }
+fn set(s: Option<&str>) -> Option<Params> { s.and_then(set_by_name) }
 
 fn main() {
     let stdin = std::io::stdin();
@@ -88,7 +88,7 @@ fn main() {
         let line = line.unwrap();
         let mut a = line.split_whitespace();
         let reply = match a.next() {
-            Some("info") => format!(r#"{{"type":"info","board":"simulator","chip":"host","cpu_mhz":0,"hash":"register driver on a software model","midstate":{},"firmware":"sim","sets":[{{"name":"A","sig_bytes":148}},{{"name":"B","sig_bytes":67}}]}}"#, h.inner.midstate),
+            Some("info") => format!(r#"{{"type":"info","board":"simulator","chip":"host","cpu_mhz":0,"hash":"register driver on a software model","midstate":{},"firmware":"sim","sets":[{}]}}"#, h.inner.midstate, ALL_SETS.iter().map(|p| format!(r#"{{"name":"{}","sig_bytes":{},"target":{}}}"#, p.name, p.sig_bytes(), p.target())).collect::<Vec<_>>().join(",")),
             Some("midstate") => { h.inner.midstate = a.next() == Some("on"); format!(r#"{{"type":"midstate","midstate":{}}}"#, h.inner.midstate) }
             Some("hashbench") => {
                 for len in [26, 40, 55, 65, 72] { writeln!(out, r#"{{"type":"hashbench","input_bytes":{len},"count":1,"reg_ns":1,"hal_ns":1}}"#).unwrap(); }

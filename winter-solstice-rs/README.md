@@ -7,21 +7,27 @@ driven over the board's USB-C port from a Python script. It builds for two board
 - **ESP32-S3 SuperMini**, which has no screen.
 
 Both run the same chip at 240 MHz, so their results are directly comparable.
-It times key generation, signing and verification for both parameter sets:
+It times key generation, signing and verification for the two candidate parameter sets, each with
+two targets T: at the mean, where signing needs the fewest nonce tries, and raised so that
+verification fits the Raspberry Pi 4 bound.
 
-| Set | Use | Signature | w, N, G | Verification hashes |
-|---|---|---|---|---|
-| A | high-value | 148 bytes | 16, 8, 128 bits | 262,142 |
-| B | regular | 67 bytes | 12, 6, 72 bits | 12,287 |
+| Set | Signature | w, N, G | Target T | Verification compressions | Expected nonce tries |
+|---|---|---|---|---|---|
+| A  | 198 bytes | 10, 12, 120 bits | 6,138 (mean) | 6,143 | 2,599 |
+| A+ | 198 bytes | 10, 12, 120 bits | 8,952 | 3,329 | 120,130 |
+| B  | 227 bytes | 10, 13, 128 bits | 6,650 (mean) | 6,655 | 2,703 |
+| B+ | 227 bytes | 10, 13, 128 bits | 9,711 | 3,594 | 181,864 |
+
+Verification computes N(L-1) - T chain steps, so raising T cuts the verifier's work and the signer
+pays with more nonce tries.
 
 All hashing runs on the ESP32-S3's SHA-256 accelerator, driven directly through its registers
 (`core/src/regsha.rs`) rather than through the general esp-hal driver. The driver:
 
 - pads each message in RAM and writes whole 64-byte blocks to the accelerator;
-- reads back only the result words it needs: 3 for a 72-bit chain value, 4 for 128 bits, 5 for the
-  address;
-- reuses the first block of the nonce digest. Its first 64 bytes (salt, message and address, plus for
-  the 67-byte set the top three nonce bytes) don't change from one try to the next. The driver hashes
+- reads back only the result words it needs: 4 for a 120- or 128-bit chain value, 5 for the address;
+- reuses the first block of the nonce digest. Its first 64 bytes (salt, a 32-byte message and most of
+  the address) don't change from one try to the next. The driver hashes
   them once and restores that state, so each try costs one block instead of two. `--no-midstate` turns
   this off for comparison.
 
@@ -110,10 +116,10 @@ python3 ws_bench.py bench --runs 20 --no-midstate -o results_nomid.jsonl
   key and signature match the Python reference byte for byte, and that the board accepts the Python
   signature.
 - `hashbench` measures the cost of one SHA-256 call on the accelerator, through the register driver
-  and through the esp-hal driver. Inputs are the size of a 67-byte-set chain step (26 bytes), a
-  148-byte-set chain step (40 bytes), a full block (55 bytes) and the two-block nonce digests (65 and
-  72 bytes).
-- `bench` runs the 67-byte set, then the 148-byte set. Every signature the board makes is checked again
+  and through the esp-hal driver. Inputs are the size of a set-A chain step (38 bytes), a
+  set-B chain step (40 bytes), a full block (55 bytes) and the two-block nonce digests (70 and
+  71 bytes).
+- `bench` runs sets A, A+, B and B+ in turn (choose with `--sets`, e.g. `--sets A B`). Every signature the board makes is checked again
   by the Python reference verifier, and a summary of mean, median and 95th-percentile times is printed.
   Keys come from the chip's random-number generator; pass `--seed HEX` for reproducible keys. `-o` saves
   every run, with its key, message and signature, as JSON lines.
@@ -129,9 +135,9 @@ The firmware takes one text command per line and answers with one JSON object pe
 info
 hashbench <count>
 midstate <on|off>
-bench  <A|B> <runs> [seedhex]
-sign   <A|B> <seedhex> <msghex|->
-verify <A|B> <hpkhex> <msghex|-> <sighex>
+bench  <set> <runs> [seedhex]       set: A, A+, B or B+
+sign   <set> <seedhex> <msghex|->
+verify <set> <hpkhex> <msghex|-> <sighex>
 ```
 
 `-` means an empty message. You can type these into any serial terminal, or run
@@ -139,15 +145,17 @@ verify <A|B> <hpkhex> <msghex|-> <sighex>
 
 ## What is measured
 
-- **Key generation:** walks all N chains to the end, N·L hashes. That is 524,288 for set A and 24,576 for
+- **Key generation:** walks all N chains to the end, N·L hashes. That is 12,288 for set A and 13,312 for
   set B, plus one hash for the address.
 - **Signing:** has two parts, timed separately.
-  - The *nonce grind* hashes the message until the digest digits sum to N(L−1)/2. That takes about
-    136,714 tries for set A and 7,447 for set B on average, with a long tail. Each try is one
-    accelerator block when the first block is reused, two otherwise.
+  - The *nonce grind* hashes the message until the digest digits sum to the target T. At the mean
+    target that takes about 2,599 tries for set A and 2,703 for set B on average; at the raised
+    targets of A+ and B+, about 120,130 and 181,864. The number of tries is geometric, so the tail
+    is long. The digest input is built once per signature and each try rewrites only the 3 nonce
+    bytes; each try is one accelerator block when the first block is reused, two otherwise.
   - The *chain values* step recomputes each revealed value from the secret. The Python demo stores every
-    chain value (8 MB for set A); the device can't, so it recomputes them, which costs about another
-    N(L−1)/2 hashes.
+    chain value (180 KiB for set A); the device can't, so it recomputes them, which costs T + N
+    hashes.
 - **Verification:** finishes each chain from the revealed value and hashes the ends to the address.
 
 Times come from the esp-hal microsecond clock, at 240 MHz. Screen updates happen outside the timed

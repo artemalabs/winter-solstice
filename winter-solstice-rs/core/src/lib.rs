@@ -10,12 +10,15 @@
 //!           pos[k] = Trunc_G(SHA256(<k>_4 || <j>_4 || SALT || pos[k-1]))
 //!           y[j]   = pos[L-1]
 //! HPK     = Trunc_ADDR(SHA256(y[0] || ... || y[N-1]))
-//! digest  = Trunc_{wN}(SHA256(SALT || Msg || HPK || <nonce>_4)), parsed as N w-bit digits
-//! sign:     grind nonce until the digits sum to N(L-1)/2, reveal s[j] = pos[c[j]]
-//! wire:     SALT || <nonce>_4 || s[0] || ... || s[N-1]
+//! digest  = Trunc_{wN}(SHA256(SALT || Msg || HPK || <nonce>_3)), parsed as N w-bit digits
+//! sign:     grind nonce until the digits sum to the target T, reveal s[j] = pos[c[j]]
+//! wire:     SALT || <nonce>_3 || s[0] || ... || s[N-1]
 //! ```
 //!
-//! Unlike the Python demo, which stores every chain value (8 MB for set A),
+//! T is a parameter: at the mean, ceil(N(L-1)/2), signing is fastest; a larger T
+//! cuts the verifier's N(L-1) - T chain steps at the cost of more nonce tries.
+//!
+//! Unlike the Python demo, which stores every chain value (180 KiB for set A),
 //! the signer here recomputes the revealed chain values from the secret, so
 //! it needs only a few hundred bytes of RAM.
 #![no_std]
@@ -23,14 +26,17 @@
 pub mod regsha;
 
 /// Largest supported number of chains.
-pub const MAX_N: usize = 8;
+pub const MAX_N: usize = 16;
 /// Largest supported girth / secret / address, in bytes.
 pub const MAX_BYTES: usize = 32;
 /// Largest signature for the supported limits.
-pub const MAX_SIG_BYTES: usize = MAX_BYTES + 4 + MAX_N * MAX_BYTES;
+pub const MAX_SIG_BYTES: usize = MAX_BYTES + NONCE_BYTES + MAX_N * MAX_BYTES;
 
 const INDEX_BYTES: usize = 4;
-const NONCE_BYTES: usize = 4;
+/// Nonce width on the wire and in the digest input (nu = 3 bytes).
+pub const NONCE_BYTES: usize = 3;
+/// Largest nonce that fits in NONCE_BYTES.
+pub const MAX_NONCE: u32 = (1u32 << (8 * NONCE_BYTES)) - 1;
 
 /// A parameter set. All sizes in bytes except `log2_l` (bits per digit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,18 +53,41 @@ pub struct Params {
     pub addr_bytes: usize,
     /// SKL/8: size of each secret chain start x[j].
     pub skl_bytes: usize,
+    /// T: required digit sum, with ceil(N(L-1)/2) <= T <= N(L-1).
+    pub target: u32,
 }
 
-/// 148-byte signatures: w = 16, N = 8, G = 128 (high-value transactions).
-pub const SET_A: Params = Params { name: "A", log2_l: 16, n: 8, g_bytes: 16, addr_bytes: 20, skl_bytes: 16 };
-/// 67-byte signatures: w = 12, N = 6, G = 72 (regular transactions).
-pub const SET_B: Params = Params { name: "B", log2_l: 12, n: 6, g_bytes: 9, addr_bytes: 20, skl_bytes: 16 };
+/// The mean digit sum, rounded up: ceil(N(L-1)/2). This target needs the fewest nonce tries.
+pub const fn mean_target(log2_l: u32, n: usize) -> u32 {
+    ((n as u32) * ((1u32 << log2_l) - 1)).div_ceil(2)
+}
+
+/// Set A, 198-byte signatures: w = 10, N = 12, G = 120, target at the mean (T = 6138).
+pub const SET_A: Params = Params { name: "A", log2_l: 10, n: 12, g_bytes: 15, addr_bytes: 20, skl_bytes: 16, target: mean_target(10, 12) };
+/// Set A with T = 8952: 3329 compressions per verification, the Raspberry Pi 4 bound.
+pub const SET_A_FAST: Params = Params { name: "A+", target: 8952, ..SET_A };
+/// Set B, 227-byte signatures: w = 10, N = 13, G = 128, target at the mean (T = 6650).
+pub const SET_B: Params = Params { name: "B", log2_l: 10, n: 13, g_bytes: 16, addr_bytes: 20, skl_bytes: 16, target: mean_target(10, 13) };
+/// Set B with T = 9711: 3594 compressions per verification, the Raspberry Pi 4 bound.
+pub const SET_B_FAST: Params = Params { name: "B+", target: 9711, ..SET_B };
+
+/// Every built-in parameter set.
+pub const ALL_SETS: [Params; 4] = [SET_A, SET_A_FAST, SET_B, SET_B_FAST];
+
+/// Looks up a built-in parameter set by name (case-insensitive).
+pub fn set_by_name(name: &str) -> Option<Params> {
+    ALL_SETS.iter().copied().find(|p| p.name.eq_ignore_ascii_case(name))
+}
 
 impl Params {
     /// Chain length L.
     pub const fn l(&self) -> u32 { 1 << self.log2_l }
-    /// Required digit sum N(L-1)/2.
-    pub const fn target(&self) -> u32 { (self.n as u32) * (self.l() - 1) / 2 }
+    /// Required digit sum T.
+    pub const fn target(&self) -> u32 { self.target }
+    /// Largest digit sum N(L-1).
+    pub const fn max_sum(&self) -> u32 { (self.n as u32) * (self.l() - 1) }
+    /// Chain steps in every verification, N(L-1) - T.
+    pub const fn verify_steps(&self) -> u32 { self.max_sum() - self.target }
     /// Serialized signature length.
     pub const fn sig_bytes(&self) -> usize { self.g_bytes + NONCE_BYTES + self.n * self.g_bytes }
     /// Digest bits w·N.
@@ -72,9 +101,10 @@ impl Params {
             && self.g_bytes >= 1 && self.g_bytes <= MAX_BYTES
             && self.addr_bytes >= 1 && self.addr_bytes <= MAX_BYTES
             && self.skl_bytes >= 1 && self.skl_bytes <= MAX_BYTES
-            && self.log2_l >= 1 && self.log2_l <= 31
-            && self.c_bits() <= 128
-            && (self.n as u64 * (self.l() as u64 - 1)) % 2 == 0
+            && self.log2_l >= 1 && self.log2_l <= 20
+            && self.c_bits() <= 256
+            && self.target >= self.max_sum().div_ceil(2)
+            && self.target <= self.max_sum()
     }
 }
 
@@ -164,7 +194,7 @@ pub struct Signed {
 pub enum Error {
     /// The parameters are outside the supported limits.
     BadParams,
-    /// No nonce up to 2^32 - 1 gives the target digit sum (probability negligible).
+    /// No nonce up to MAX_NONCE (2^24 - 1) gives the target digit sum (probability negligible).
     NonceExhausted,
 }
 
@@ -265,19 +295,51 @@ pub fn keygen<H: Sha256>(p: &Params, h: &mut H, sec: &Secret) -> Result<PublicKe
 /// The digest digits for a nonce. Returns the digits and their sum.
 pub fn digest<H: Sha256>(p: &Params, h: &mut H, salt: &[u8], msg: &[u8], hpk: &[u8], nonce: u32, c: &mut [u32; MAX_N]) -> u32 {
     // SALT || Msg || HPK || nonce, hashed in one call as the reference does.
-    let cb = p.c_bytes();
-    let mut d = [0u8; 16];
-    hash_concat(h, &[salt, msg, hpk, &nonce.to_be_bytes()], &mut d[..cb]);
-    let mut v: u128 = 0;
-    for &b in &d[..cb] {
-        v = (v << 8) | b as u128;
+    let mut buf = [0u8; DIGEST_BUF];
+    let len = digest_input(&mut buf, salt, msg, hpk);
+    put_nonce(&mut buf[..len], nonce);
+    digest_of_input(p, h, &buf[..len], c)
+}
+
+/// Size of the digest-input buffer, rounded up to whole 32-bit words.
+const DIGEST_BUF: usize = (MAX_BYTES + MAX_MSG + MAX_BYTES + NONCE_BYTES).next_multiple_of(4);
+
+/// Writes `SALT || Msg || HPK` into `buf` and returns the full input length, nonce included.
+fn digest_input(buf: &mut [u8; DIGEST_BUF], salt: &[u8], msg: &[u8], hpk: &[u8]) -> usize {
+    let mut o = 0;
+    for part in [salt, msg, hpk] {
+        buf[o..o + part.len()].copy_from_slice(part);
+        o += part.len();
     }
-    v >>= 8 * cb as u32 - p.c_bits();
-    let mask = (p.l() - 1) as u128;
+    o + NONCE_BYTES
+}
+
+/// Writes the nonce, big-endian, into the last NONCE_BYTES bytes of the input.
+#[inline(always)]
+fn put_nonce(input: &mut [u8], nonce: u32) {
+    let n = input.len();
+    input[n - NONCE_BYTES..].copy_from_slice(&nonce.to_be_bytes()[4 - NONCE_BYTES..]);
+}
+
+/// Hashes a complete digest input. The first wN bits of the digest, read as N big-endian
+/// w-bit digits, go into `c`; returns their sum.
+fn digest_of_input<H: Sha256>(p: &Params, h: &mut H, input: &[u8], c: &mut [u32; MAX_N]) -> u32 {
+    let cb = p.c_bytes();
+    let mut d = [0u8; 32];
+    h.hash_trunc(input, &mut d[..cb]);
+    // Bytes go into a bit buffer a byte at a time; each digit is taken from its top (w <= 20 bits).
+    let w = p.log2_l;
+    let mask = (1u64 << w) - 1;
+    let (mut acc, mut have, mut next) = (0u64, 0u32, 0usize);
     let mut sum = 0;
     for j in 0..p.n {
-        let shift = p.log2_l * (p.n - 1 - j) as u32;
-        c[j] = ((v >> shift) & mask) as u32;
+        while have < w {
+            acc = (acc << 8) | d[next] as u64;
+            next += 1;
+            have += 8;
+        }
+        have -= w;
+        c[j] = ((acc >> have) & mask) as u32;
         sum += c[j];
     }
     sum
@@ -285,16 +347,6 @@ pub fn digest<H: Sha256>(p: &Params, h: &mut H, salt: &[u8], msg: &[u8], hpk: &[
 
 /// Largest message the signer and verifier accept (the hash input is built in one stack buffer).
 pub const MAX_MSG: usize = 512;
-
-fn hash_concat<H: Sha256>(h: &mut H, parts: &[&[u8]], out: &mut [u8]) {
-    let mut buf = [0u8; MAX_BYTES + MAX_MSG + MAX_BYTES + 4];
-    let mut o = 0;
-    for part in parts {
-        buf[o..o + part.len()].copy_from_slice(part);
-        o += part.len();
-    }
-    h.hash_trunc(&buf[..o], out)
-}
 
 /// Signs `msg` (at most [`MAX_MSG`] bytes). Grinds the nonce, then recomputes
 /// the revealed chain values from the secret (sum of digits + N hashes).
@@ -310,25 +362,33 @@ pub fn sign<H: Sha256>(p: &Params, h: &mut H, sec: &Secret, hpk: &[u8], msg: &[u
     Ok(Signed { sig: Signature { salt: sec.salt, nonce, s }, tries: nonce as u64 + 1 })
 }
 
-/// Finds the smallest nonce whose digest digits sum to the target.
+/// Finds the smallest nonce whose digest digits sum to the target. The digest input is built
+/// once; each try rewrites only the nonce bytes at its end.
 pub fn grind<H: Sha256>(p: &Params, h: &mut H, salt: &[u8], hpk: &[u8], msg: &[u8]) -> Result<(u32, [u32; MAX_N]), Error> {
     let target = p.target();
     let mut c = [0u32; MAX_N];
+    let mut buf = [0u8; DIGEST_BUF];
+    let len = digest_input(&mut buf, salt, msg, &hpk[..p.addr_bytes]);
+    let input = &mut buf[..len];
     let mut nonce: u32 = 0;
     loop {
-        if digest(p, h, salt, msg, &hpk[..p.addr_bytes], nonce, &mut c) == target {
+        put_nonce(input, nonce);
+        if digest_of_input(p, h, input, &mut c) == target {
             return Ok((nonce, c));
         }
-        nonce = nonce.checked_add(1).ok_or(Error::NonceExhausted)?;
+        if nonce == MAX_NONCE {
+            return Err(Error::NonceExhausted);
+        }
+        nonce += 1;
     }
 }
 
-/// Serializes to `SALT || <nonce>_4 || s[0] || ... || s[N-1]`. Returns the length.
+/// Serializes to `SALT || <nonce>_3 || s[0] || ... || s[N-1]`. Returns the length.
 pub fn serialize(p: &Params, sig: &Signature, out: &mut [u8]) -> usize {
     let g = p.g_bytes;
     out[..g].copy_from_slice(&sig.salt[..g]);
-    out[g..g + 4].copy_from_slice(&sig.nonce.to_be_bytes());
-    let mut o = g + 4;
+    out[g..g + NONCE_BYTES].copy_from_slice(&sig.nonce.to_be_bytes()[4 - NONCE_BYTES..]);
+    let mut o = g + NONCE_BYTES;
     for j in 0..p.n {
         out[o..o + g].copy_from_slice(&sig.s[j][..g]);
         o += g;
@@ -344,8 +404,10 @@ pub fn deserialize(p: &Params, b: &[u8]) -> Option<Signature> {
     let g = p.g_bytes;
     let mut sig = Signature { salt: [0; MAX_BYTES], nonce: 0, s: [[0; MAX_BYTES]; MAX_N] };
     sig.salt[..g].copy_from_slice(&b[..g]);
-    sig.nonce = u32::from_be_bytes([b[g], b[g + 1], b[g + 2], b[g + 3]]);
-    let mut o = g + 4;
+    let mut nb = [0u8; 4];
+    nb[4 - NONCE_BYTES..].copy_from_slice(&b[g..g + NONCE_BYTES]);
+    sig.nonce = u32::from_be_bytes(nb);
+    let mut o = g + NONCE_BYTES;
     for j in 0..p.n {
         sig.s[j][..g].copy_from_slice(&b[o..o + g]);
         o += g;

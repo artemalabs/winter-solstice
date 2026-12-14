@@ -14,15 +14,18 @@ fn hex(s: &str) -> Vec<u8> {
 }
 
 fn set(name: &str) -> Params {
-    match name { "A" => SET_A, "B" => SET_B, _ => panic!() }
+    set_by_name(name).unwrap()
 }
 
 #[test]
 fn sizes() {
-    assert_eq!(SET_A.sig_bytes(), 148);
-    assert_eq!(SET_B.sig_bytes(), 67);
-    assert_eq!(SET_A.target(), 262140);
-    assert_eq!(SET_B.target(), 12285);
+    assert_eq!(SET_A.sig_bytes(), 198);
+    assert_eq!(SET_B.sig_bytes(), 227);
+    assert_eq!((SET_A.target(), SET_A_FAST.target()), (6138, 8952));
+    assert_eq!((SET_B.target(), SET_B_FAST.target()), (6650, 9711));
+    for p in ALL_SETS {
+        assert!(p.check(), "{}", p.name);
+    }
 }
 
 #[test]
@@ -46,12 +49,12 @@ fn python_vectors() {
         assert!(verify(&p, &mut h, &pk.hpk[..p.addr_bytes], &msg, &out[..len]));
         n += 1;
     }
-    assert_eq!(n, 5);
+    assert_eq!(n, 6);
 }
 
 #[test]
 fn rejects_tampering() {
-    for p in [SET_A, SET_B] {
+    for p in ALL_SETS {
         let mut h = Soft;
         let sec = derive_secret(&p, &mut h, b"tamper");
         let pk = keygen(&p, &mut h, &sec).unwrap();
@@ -77,7 +80,7 @@ fn rejects_tampering() {
 #[test]
 fn hash_counts() {
     // keygen: N*L chain steps + 1 HPK hash. verify: 1 digest + N(L-1) - T chain steps + 1 HPK hash.
-    for p in [SET_A, SET_B] {
+    for p in ALL_SETS {
         let mut h = Counting::new(Soft);
         let sec = derive_secret(&p, &mut h, b"count");
         h.count = 0;

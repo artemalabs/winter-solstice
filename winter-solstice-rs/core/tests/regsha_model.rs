@@ -99,7 +99,7 @@ fn scheme_with_register_driver_matches_python_vectors() {
     let text = include_str!("vectors.jsonl");
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
-        let p = if v["set"] == "A" { SET_A } else { SET_B };
+        let p = set_by_name(v["set"].as_str().unwrap()).unwrap();
         let hex = |s: &str| (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect::<Vec<u8>>();
         let mut h = RegSha256::new(Model::default());
         let sec = derive_secret(&p, &mut h, &hex(v["seed"].as_str().unwrap()));

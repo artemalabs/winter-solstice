@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Reference checks with the Python implementation (wots.py / verify.py).
 
-  refcheck.py vectors --set A|B --seed HEX --msg HEX     deterministic key + signature
-  refcheck.py verify  --set A|B  < lines                 verify JSON lines {"hpk","msg","sig"}
+  refcheck.py vectors --set A|A+|B|B+ --seed HEX --msg HEX     deterministic key + signature
+  refcheck.py verify  --set A|A+|B|B+  < lines                 verify JSON lines {"hpk","msg","sig"}
 
 The parameter set has to be chosen before wots.py is imported, so it is passed
 on the command line and put into WOTS_PARAMS here.
 """
 import argparse, json, os, sys
 
-SETS = {"A": {"LOG2_L": 16, "N": 8, "G": 128},
-        "B": {"LOG2_L": 12, "N": 6, "G": 72}}
+# Must match the sets in winter_solstice (core/src/lib.rs).
+SETS = {"A":  {"LOG2_L": 10, "N": 12, "G": 120},
+        "A+": {"LOG2_L": 10, "N": 12, "G": 120, "T": 8952},
+        "B":  {"LOG2_L": 10, "N": 13, "G": 128},
+        "B+": {"LOG2_L": 10, "N": 13, "G": 128, "T": 9711}}
 
 ap = argparse.ArgumentParser()
 ap.add_argument("mode", choices=["vectors", "verify"])

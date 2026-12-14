@@ -13,12 +13,13 @@
 //! info
 //! hashbench <count>                      ns per SHA-256: register driver vs esp-hal driver
 //! midstate <on|off>                      reuse the nonce digest's fixed first block (default on)
-//! bench  <A|B> <runs> [seedhex]          keygen + sign + verify, random or seeded keys
-//! sign   <A|B> <seedhex> <msghex|->      deterministic key and signature (test vectors)
-//! verify <A|B> <hpkhex> <msghex|-> <sighex>
+//! bench  <set> <runs> [seedhex]          keygen + sign + verify, random or seeded keys
+//! sign   <set> <seedhex> <msghex|->      deterministic key and signature (test vectors)
+//! verify <set> <hpkhex> <msghex|-> <sighex>
 //! ```
 //!
-//! `-` is an empty message. Set A gives 148-byte signatures, set B 67-byte signatures.
+//! `-` is an empty message. Sets: A (198-byte signatures) and B (227-byte signatures)
+//! with the target T at the mean, and A+ and B+ with T raised to the Raspberry Pi 4 bound.
 #![no_std]
 #![no_main]
 
@@ -83,7 +84,7 @@ macro_rules! screen {
 }
 use winter_solstice as ws;
 use ws::regsha::{RegSha256, ShaRegs};
-use ws::{Counting, Params, Sha256, MAX_N, MAX_SIG_BYTES, SET_A, SET_B};
+use ws::{Counting, Params, Sha256, ALL_SETS, MAX_N, MAX_SIG_BYTES};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -223,11 +224,7 @@ fn parse_msg<'a>(s: Option<&str>, buf: &'a mut [u8]) -> Option<&'a [u8]> {
 }
 
 fn parse_set(s: Option<&str>) -> Option<Params> {
-    match s {
-        Some("A") | Some("a") => Some(SET_A),
-        Some("B") | Some("b") => Some(SET_B),
-        _ => None,
-    }
+    s.and_then(ws::set_by_name)
 }
 
 // ------------------------------------------------------------------ benchmark
@@ -304,10 +301,10 @@ fn report(usb: &mut UsbSerialJtag<'_, Blocking>, p: &Params, midstate: bool, run
     let mut l = Line::new();
     let _ = write!(
         l,
-        "{{\"type\":\"run\",\"set\":\"{}\",\"sig_bytes\":{},\"hash\":\"{}\",\"run\":{},\
+        "{{\"type\":\"run\",\"set\":\"{}\",\"sig_bytes\":{},\"target\":{},\"hash\":\"{}\",\"run\":{},\
          \"keygen_us\":{},\"sign_us\":{},\"grind_us\":{},\"chains_us\":{},\"verify_us\":{},\
          \"keygen_hashes\":{},\"sign_hashes\":{},\"verify_hashes\":{},\"blocks_saved\":{},\"tries\":{},\"valid\":{},\"hpk\":\"",
-        p.name, p.sig_bytes(), if midstate { "reg+mid" } else { "reg" }, run,
+        p.name, p.sig_bytes(), p.target(), if midstate { "reg+mid" } else { "reg" }, run,
         r.keygen_us, r.grind_us + r.chains_us, r.grind_us, r.chains_us, r.verify_us,
         r.keygen_hashes, r.sign_hashes, r.verify_hashes, r.blocks_saved, r.tries, r.valid
     );
@@ -399,7 +396,7 @@ fn main() -> ! {
             "Benchmark firmware",
             "SHA-256 accelerator",
             "Waiting for USB...",
-            "148 B (A)  67 B (B)"
+            "198 B (A)  227 B (B)"
         ]
     );
 
@@ -446,13 +443,23 @@ fn main() -> ! {
                     l,
                     "{{\"type\":\"info\",\"board\":\"{}\",\"chip\":\"esp32s3\",\"cpu_mhz\":240,\
                      \"hash\":\"SHA-256 accelerator, direct register access\",\"midstate\":{},\
-                     \"firmware\":\"{}\",\"sets\":[{{\"name\":\"A\",\"sig_bytes\":{}}},{{\"name\":\"B\",\"sig_bytes\":{}}}]}}",
+                     \"firmware\":\"{}\",\"sets\":[",
                     BOARD,
                     h.inner.midstate,
                     env!("CARGO_PKG_VERSION"),
-                    SET_A.sig_bytes(),
-                    SET_B.sig_bytes()
                 );
+                for (i, p) in ALL_SETS.iter().enumerate() {
+                    let _ = write!(
+                        l,
+                        "{}{{\"name\":\"{}\",\"sig_bytes\":{},\"target\":{},\"verify_steps\":{}}}",
+                        if i > 0 { "," } else { "" },
+                        p.name,
+                        p.sig_bytes(),
+                        p.target(),
+                        p.verify_steps()
+                    );
+                }
+                let _ = write!(l, "]}}");
                 send(&mut usb, &l);
             }
             Some("midstate") => {
@@ -475,9 +482,9 @@ fn main() -> ! {
                     .unwrap_or(10_000)
                     .clamp(1, 10_000_000);
                 screen!(lcd, &["SHA-256 benchmark", "running..."]);
-                // 26 B = set-B chain step, 40 B = set-A chain step, 55 B = largest one-block input,
-                // 65/72 B = set-B/set-A nonce digest (two blocks)
-                for len in [26usize, 40, 55, 65, 72] {
+                // 38 B = set-A chain step, 40 B = set-B chain step, 55 B = largest one-block input,
+                // 70/71 B = set-A/set-B nonce digest for a 32-byte message (two blocks)
+                for len in [38usize, 40, 55, 70, 71] {
                     let reg_ns = time_hashes(|d| h.inner.hash(d), len, count);
                     let hal_ns = time_hashes(|d| hal_hash(&mut h.inner.regs.hal, d), len, count);
                     h.inner.regs.set_mode(); // the esp-hal driver also sets SHA-256, but be explicit
@@ -496,7 +503,7 @@ fn main() -> ! {
             }
             Some("bench") => {
                 let Some(p) = parse_set(a.next()) else {
-                    error(&mut usb, "usage: bench <A|B> <runs> [seedhex]");
+                    error(&mut usb, "usage: bench <A|A+|B|B+> <runs> [seedhex]");
                     continue;
                 };
                 let runs: u32 = a.next().and_then(|s| s.parse().ok()).unwrap_or(1).clamp(1, 10_000);
@@ -538,7 +545,7 @@ fn main() -> ! {
             }
             Some("sign") => {
                 let Some(p) = parse_set(a.next()) else {
-                    error(&mut usb, "usage: sign <A|B> <seedhex> <msghex|->");
+                    error(&mut usb, "usage: sign <A|A+|B|B+> <seedhex> <msghex|->");
                     continue;
                 };
                 let (mut sb, mut mb) = ([0u8; 64], [0u8; ws::MAX_MSG]);
@@ -566,7 +573,7 @@ fn main() -> ! {
             }
             Some("verify") => {
                 let Some(p) = parse_set(a.next()) else {
-                    error(&mut usb, "usage: verify <A|B> <hpkhex> <msghex|-> <sighex>");
+                    error(&mut usb, "usage: verify <A|A+|B|B+> <hpkhex> <msghex|-> <sighex>");
                     continue;
                 };
                 let (mut hb, mut mb, mut sb) = ([0u8; 32], [0u8; ws::MAX_MSG], [0u8; MAX_SIG_BYTES]);

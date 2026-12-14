@@ -3,7 +3,7 @@
 
   ws_bench.py info
   ws_bench.py hashbench [--count 20000]   ns per SHA-256: register driver vs esp-hal driver
-  ws_bench.py bench [--sets B A] [--runs 20] [--seed HEX] [--no-midstate] [-o results.jsonl]
+  ws_bench.py bench [--sets A A+ B B+] [--runs 20] [--seed HEX] [--no-midstate] [-o results.jsonl]
   ws_bench.py vectors                     device signatures vs the Python reference, byte for byte
   ws_bench.py raw "bench B 1"             send one command, print the replies
 
@@ -34,8 +34,17 @@ def find_port():
 
 class Board:
     def __init__(self, port, timeout):
-        self.s = serial.Serial(port or find_port(), 115200, timeout=timeout)
-        time.sleep(0.2)
+        # Open without asserting DTR/RTS, which can reset the ESP32-S3.
+        self.s = serial.Serial()
+        self.s.port, self.s.baudrate, self.s.timeout = port or find_port(), 115200, timeout
+        self.s.dtr = self.s.rts = False
+        self.s.open()
+        # If the board did reset, let it finish booting: wait until it has been quiet for 0.5 s.
+        self.s.timeout = 0.5
+        end = time.time() + 5
+        while self.s.read(4096) and time.time() < end:
+            pass
+        self.s.timeout = timeout
         self.s.reset_input_buffer()
 
     def cmd(self, line, until=None):
@@ -48,8 +57,12 @@ class Board:
                 raise TimeoutError(f"no reply to {line!r}")
             text = raw.decode(errors="replace").strip()
             if not text.startswith("{"):
-                print(f"[board] {text}", file=sys.stderr)   # boot or panic messages
-                continue
+                # Boot or panic messages. A reply can arrive glued to the end of one.
+                i = text.find('{"type"')
+                print(f"[board] {text[:i] if i > 0 else text}", file=sys.stderr)
+                if i <= 0:
+                    continue
+                text = text[i:]
             d = json.loads(text)
             if d.get("type") == "error":
                 raise RuntimeError(f"{line!r}: {d['msg']}")
@@ -127,9 +140,9 @@ def cmd_bench(b, a):
 
 
 def cmd_vectors(b, a):
-    cases = [("A", "00", "48656c6c6f"), ("B", "00", "48656c6c6f"),
-             ("A", "0102030405060708", ""), ("B", "0102030405060708", ""),
-             ("B", "ff", "546865207175696e6b20627265776e20666f78")]
+    cases = [("A", "00", "48656c6c6f"), ("A+", "00", "48656c6c6f"),
+             ("B", "00", "48656c6c6f"), ("B+", "00", "48656c6c6f"),
+             ("A", "0102030405060708", ""), ("B+", "ff", "546865207175696e6b20627265776e20666f78")]
     bad = 0
     for s, seed, msg in cases:
         ref = json.loads(subprocess.run([sys.executable, REFCHECK, "vectors", "--set", s, "--seed", seed, "--msg", msg],
@@ -141,7 +154,7 @@ def cmd_vectors(b, a):
             v = next(b.cmd(f"verify {s} {ref['hpk']} {msg or '-'} {ref['sig']}"))
             ok = same and d["valid"] and v["valid"]
             bad += not ok
-            print(f"set {s} midstate {mid:<3} seed {seed:<16} msg {msg or '(empty)':<40} "
+            print(f"set {s:<2} midstate {mid:<3} seed {seed:<16} msg {msg or '(empty)':<40} "
                   f"{'MATCH' if same else 'DIFFERENT'}  device verifies Python sig: {v['valid']}")
     next(b.cmd("midstate on"))
     print("all vectors match" if not bad else f"** {bad} mismatches **")
@@ -156,7 +169,7 @@ def main():
     sp.add_parser("info")
     p = sp.add_parser("hashbench"); p.add_argument("--count", type=int, default=20000)
     p = sp.add_parser("bench")
-    p.add_argument("--sets", nargs="+", default=["B", "A"], choices=["A", "B"])
+    p.add_argument("--sets", nargs="+", default=["A", "A+", "B", "B+"], choices=["A", "A+", "B", "B+"])
     p.add_argument("--no-midstate", action="store_true",
                    help="hash both blocks of every nonce digest (default: reuse the fixed first block)")
     p.add_argument("--runs", type=int, default=10)
