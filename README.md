@@ -85,7 +85,7 @@ Needs Python 3.9 or newer and nothing outside the standard library.
 | `sign.py` | Generates a random one-time key and signs a message; writes JSON. |
 | `verify.py` | Verifies a signature JSON against a message and address. |
 | `test_wots.py` | Round-trip and tamper tests. |
-| `bench.py` | Benchmarks every set in `paramsets.json`; writes `results/results.json` and LaTeX tables to `../paper/generated/`. |
+| `bench.py` | Benchmarks every set in `paramsets.json`; writes `results/results.json`, and LaTeX tables to `paper/generated/` at the top of the repository (created when needed, not tracked). |
 | `paramsets.json` | The parameter sets that `bench.py` runs. |
 
 ```bash
@@ -117,6 +117,8 @@ WOTS_PARAMS='{"LOG2_L":10,"N":13,"G":128,"T":9711}' python3 test_wots.py
 
 `bench.py` does this for you: it runs each set from `paramsets.json` in its own subprocess, because
 the parameters are module globals. To try a new set, add a line to `paramsets.json`.
+The full run takes about 10 minutes, nearly all of it nonce tries for A+ and B+; pass a lower
+`--grind-samples` (default 1000) for a quicker one.
 
 Python is about 10× slower than the Rust code on a desktop (under a second for a set A key, signature and verification). Use it for correctness, not timing.
 
@@ -127,7 +129,7 @@ Python is about 10× slower than the Rust code on a desktop (under a second for 
 ```
 core/       the `winter-solstice` crate: no_std, no allocation
 firmware/   ESP32-S3 benchmark firmware (T-Display-S3 or SuperMini)
-host/       ws_bench.py, which drives the board over USB; ref/ holds a copy of the Python reference
+host/       ws_bench.py, which drives the board over USB; ref/refcheck.py checks it against python/
 ```
 
 `winter-solstice-rs/README.md` has full build, flash and protocol details. A summary follows.
@@ -158,10 +160,18 @@ The tests check:
 - `tests/vectors.rs`: byte-for-byte agreement with the Python reference (`tests/vectors.jsonl`),
   tampered signatures, and exact hash counts.
 - `tests/regsha_model.rs`: the register driver against a software model of the ESP32-S3 SHA
-  peripheral, for every message length from 0 to 299 bytes, every truncation, and midstate reuse.
+  peripheral, for every message length from 0 to 299 bytes, six truncated output lengths from 1 to
+  31 bytes, and midstate reuse.
+
+`examples/server_bench.rs` times keygen, signing and verification of all four sets on your computer, on
+one core:
+
+```bash
+cargo run --release --features soft --example server_bench
+```
 
 `examples/sim_device.rs` speaks the firmware's USB protocol over stdin/stdout, so the host script
-can be tested without a board.
+can be tested without a board; the Rust README shows how to connect the two.
 
 ### `firmware/`: ESP32-S3 benchmark
 
@@ -217,7 +227,8 @@ in Python.
 | x86 Xeon 2.3 GHz with SHA-NI: verify, one core | 0.29 ms | 0.16 ms | 0.31 ms | 0.17 ms |
 | Raspberry Pi 4, four cores: full block of signatures | 8.5 s | 4.6 s | 8.5 s | 4.6 s |
 
-ESP32-S3 figures are from 100 runs on a SuperMini. For comparison, on the Raspberry Pi 4 a
+ESP32-S3 figures are from 100 runs per set on a SuperMini; every run is in
+`winter-solstice-rs/host/results_esp32s3.jsonl`. For comparison, on the Raspberry Pi 4 a
 worst-case block of 80,000 Schnorr checks takes 4.6 s, and on the Xeon one Schnorr verification
 takes about 26 µs.
 
@@ -235,8 +246,8 @@ Signing time varies with the number of nonce tries, which is roughly geometric.
   stays hidden until the coins are spent.
 - Count verification cost in SHA-256 compressions, not hash calls. The digest and the address hash
   can each span several 64-byte blocks.
-- Any change to the construction means regenerating `core/tests/vectors.jsonl` from Python. Then run
-  `cargo test` and `ws_bench.py vectors` on a board.
+- Any change to the construction means regenerating `core/tests/vectors.jsonl` from Python, with
+  `host/ref/refcheck.py vectors`. Then run `cargo test` and `ws_bench.py vectors` on a board.
 
 ## Notes
 

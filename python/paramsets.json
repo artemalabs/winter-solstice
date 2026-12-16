@@ -1,4 +1,6 @@
 [
-  {"name": "A", "LOG2_L": 16, "N": 8, "G": 128, "ADDR": 160, "SKL": 128, "NONCE_BYTES": 4},
-  {"name": "B", "LOG2_L": 12, "N": 6, "G": 72,  "ADDR": 160, "SKL": 128, "NONCE_BYTES": 4}
+  {"name": "A",  "LOG2_L": 10, "N": 12, "G": 120, "ADDR": 160, "SKL": 128, "NONCE_BYTES": 3},
+  {"name": "A+", "LOG2_L": 10, "N": 12, "G": 120, "ADDR": 160, "SKL": 128, "NONCE_BYTES": 3, "T": 8952},
+  {"name": "B",  "LOG2_L": 10, "N": 13, "G": 128, "ADDR": 160, "SKL": 128, "NONCE_BYTES": 3},
+  {"name": "B+", "LOG2_L": 10, "N": 13, "G": 128, "ADDR": 160, "SKL": 128, "NONCE_BYTES": 3, "T": 9711}
 ]

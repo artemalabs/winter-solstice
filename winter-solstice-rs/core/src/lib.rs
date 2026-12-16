@@ -1,7 +1,7 @@
 //! Winter Solstice: a constant-sum Winternitz one-time signature.
 //!
 //! `no_std`, no allocation. Byte-for-byte compatible with the Python
-//! reference implementation in `wots/` (`wots.py`, `sign.py`, `verify.py`).
+//! reference implementation in the repository's `python/` (`wots.py`, `sign.py`, `verify.py`).
 //!
 //! Everything is 0-indexed: chains `j = 0..N-1`, chain positions `k = 0..L-1`.
 //!

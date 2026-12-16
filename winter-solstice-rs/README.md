@@ -35,7 +35,8 @@ All hashing runs on the ESP32-S3's SHA-256 accelerator, driven directly through 
 core/       winter-solstice crate: the scheme and the register driver, no_std, no allocation;
             tests against the Python reference and a software model of the SHA peripheral
 firmware/   ws-bench firmware for the T-Display-S3 and SuperMini (esp-hal 1.2.3)
-host/       ws_bench.py, which drives the board; ref/ holds the Python reference implementation
+host/       ws_bench.py, which drives the board; ref/refcheck.py checks it against the Python
+            reference in ../python/
 ```
 
 ## 1. Install the tools (once)
@@ -174,10 +175,21 @@ sections.
 - **Test vectors:** the test vectors in `core/tests/vectors.jsonl` come from `host/ref/refcheck.py`.
   `cargo test --release` in `core/` checks the Rust code against them on your computer.
 - **Simulator:** `cargo run --release --example sim_device` in `core/` speaks the same protocol on
-  stdin/stdout, using the register driver on a software model of the SHA peripheral. It's handy for
-  testing changes to the host script without a board.
+  stdin/stdout, using the register driver on a software model of the SHA peripheral. To test the host
+  script without a board, connect the simulator to a virtual serial port with `socat` (tested on Linux).
+  From `core/`:
+
+  ```bash
+  socat PTY,link=/tmp/ws-sim,raw,echo=0 EXEC:"cargo run --release --example sim_device"
+  ```
+
+  Then, in another terminal, from `host/`:
+
+  ```bash
+  python3 ws_bench.py --port /tmp/ws-sim vectors
+  ```
 - **Peripheral model:** `core/tests/regsha_model.rs` checks the register driver against the `sha2`
-  crate for every message length from 0 to 300 bytes and every output truncation. It checks the same
-  with first-block reuse, and that the whole scheme run through the driver reproduces the Python test
+  crate for every message length from 0 to 299 bytes, at full length and six truncated lengths. It
+  checks first-block reuse, and that the whole scheme run through the driver reproduces the Python test
   vectors. The model assumes the byte order esp-hal uses on the ESP32-S3; `ws_bench.py vectors`
   confirms it on the real chip.

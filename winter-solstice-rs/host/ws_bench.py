@@ -10,7 +10,7 @@
 All hashing on the board uses the ESP32-S3 SHA-256 accelerator through its registers.
 
 `bench` checks every device signature with the Python reference verifier
-(ref/verify.py) and prints a summary. Needs: pip install pyserial
+(python/verify.py in this repository) and prints a summary. Needs: pip install pyserial
 """
 import argparse, json, os, statistics, subprocess, sys, time
 

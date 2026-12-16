@@ -1,10 +1,10 @@
 {
   "env": {
-    "cpu": "AMD Ryzen 7 3700X 8-Core Processor",
-    "python": "3.12.3",
-    "openssl": "OpenSSL 3.0.13 30 Jan 2024",
-    "date": "2026-12-09",
-    "native_sha256_ns": 162.27425419969828
+    "cpu": "AMD Ryzen 9 7940HS w/ Radeon 780M Graphics",
+    "python": "3.11.2",
+    "openssl": "OpenSSL 3.0.19 27 Jan 2026",
+    "date": "2026-12-16",
+    "native_sha256_ns": 93.76888417418938
   },
   "runs": 30,
   "grind_samples": 1000,
@@ -12,149 +12,299 @@
     {
       "name": "A",
       "p": {
-        "LOG2_L": 16,
-        "N": 8,
-        "G": 128,
+        "LOG2_L": 10,
+        "N": 12,
+        "G": 120,
         "ADDR": 160,
         "SKL": 128,
-        "NONCE_BYTES": 4
+        "NONCE_BYTES": 3
       },
       "a": {
-        "L": 65536,
-        "CHK_TARGET": 262140,
-        "grind_p": 7.314530630749809e-06,
-        "grind_expected_tries": 136714.17217067425,
-        "log2_grind": 17.060803278906484,
-        "log2_valid_digests": 110.93919672109351,
-        "log10_p_nonce_exhausted": -13643.701957529294,
-        "log10_p_nonce_exhausted_2byte": -0.20818637020155784,
-        "sig_bytes": 148,
+        "L": 1024,
+        "CHK_TARGET": 6138,
+        "grind_p": 0.00038469310914928024,
+        "grind_expected_tries": 2599.4746883078424,
+        "log2_grind": 11.34400439209116,
+        "log2_valid_digests": 108.65599560790884,
+        "log10_p_nonce_exhausted": -2803.510343201718,
+        "log10_p_nonce_exhausted_2byte": -10.951212278131711,
+        "sig_bytes": 198,
         "pk_bytes": 20,
-        "sk_bytes": 144,
-        "table_bytes": 8388608,
-        "hash_keygen": 524289,
-        "hash_verify_chain": 262140,
-        "hash_verify_total": 262142,
-        "sec_forge": 128,
+        "sk_bytes": 207,
+        "table_bytes": 184320,
+        "hash_keygen": 12289,
+        "hash_verify_chain": 6138,
+        "hash_verify_total": 6140,
+        "sec_forge": 120,
         "sec_keyonly": 160,
-        "sec_signer_collision": 72.53040163945325,
+        "sec_signer_collision": 65.67200219604558,
         "sec_hpk_collision": 80.0
       },
       "m": {
         "params": {
-          "LOG2_L": 12,
-          "N": 6,
-          "G": 72,
+          "LOG2_L": 10,
+          "N": 12,
+          "G": 120,
           "ADDR": 160,
           "SKL": 128,
           "INDEX_BYTES": 4,
-          "NONCE_BYTES": 4,
-          "CHK_TARGET": 12285
+          "NONCE_BYTES": 3,
+          "CHK_TARGET": 6138
         },
         "keygen_s": {
-          "mean": 0.022373590789114436,
-          "median": 0.022569728491362184,
-          "p95": 0.023134062066674232,
-          "max": 0.025383471976965666,
+          "mean": 0.007027097899360039,
+          "median": 0.007067161001032218,
+          "p95": 0.007622468998306431,
+          "max": 0.007942458003526554,
           "n": 30
         },
         "sign_s": {
-          "mean": 0.011937534696577738,
-          "median": 0.006846899574156851,
-          "p95": 0.023719426011666656,
-          "max": 0.0595832800026983,
+          "mean": 0.00434368719967703,
+          "median": 0.0023152004978328478,
+          "p95": 0.013733858002524357,
+          "max": 0.020930974002112634,
           "n": 30
         },
         "verify_s": {
-          "mean": 0.011039319436531515,
-          "median": 0.011122913449071348,
-          "p95": 0.012032188009470701,
-          "max": 0.01240806607529521,
+          "mean": 0.0031570954345321906,
+          "median": 0.003097730499575846,
+          "p95": 0.0034965930026373826,
+          "max": 0.004136988005484454,
           "n": 30
         },
         "sign_tries": {
-          "mean": 7472.01359223301,
-          "median": 5373.5,
-          "p95": 22816,
-          "max": 47766,
+          "mean": 2630.752427184466,
+          "median": 1770.5,
+          "p95": 7986,
+          "max": 19547,
           "n": 1030
         },
         "frac_within_2byte": 1.0,
-        "chain_step_us": 0.9489983349340037
+        "chain_step_us": 0.5392058250072296
+      }
+    },
+    {
+      "name": "A+",
+      "p": {
+        "LOG2_L": 10,
+        "N": 12,
+        "G": 120,
+        "ADDR": 160,
+        "SKL": 128,
+        "NONCE_BYTES": 3,
+        "T": 8952
+      },
+      "a": {
+        "L": 1024,
+        "CHK_TARGET": 8952,
+        "grind_p": 8.324319145791195e-06,
+        "grind_expected_tries": 120129.94486228985,
+        "log2_grind": 16.874236291754055,
+        "log2_valid_digests": 103.12576370824594,
+        "log10_p_nonce_exhausted": -60.65334222507731,
+        "log10_p_nonce_exhausted_2byte": -0.23692711806670824,
+        "sig_bytes": 198,
+        "pk_bytes": 20,
+        "sk_bytes": 207,
+        "table_bytes": 184320,
+        "hash_keygen": 12289,
+        "hash_verify_chain": 3324,
+        "hash_verify_total": 3326,
+        "sec_forge": 120,
+        "sec_keyonly": 160,
+        "sec_signer_collision": 68.43711814587702,
+        "sec_hpk_collision": 80.0
+      },
+      "m": {
+        "params": {
+          "LOG2_L": 10,
+          "N": 12,
+          "G": 120,
+          "ADDR": 160,
+          "SKL": 128,
+          "INDEX_BYTES": 4,
+          "NONCE_BYTES": 3,
+          "CHK_TARGET": 8952
+        },
+        "keygen_s": {
+          "mean": 0.006859498901030747,
+          "median": 0.006786840000131633,
+          "p95": 0.0076363339976524,
+          "max": 0.009162371003185399,
+          "n": 30
+        },
+        "sign_s": {
+          "mean": 0.18328459556554055,
+          "median": 0.0886414304986829,
+          "p95": 0.5512547109974548,
+          "max": 0.865580855999724,
+          "n": 30
+        },
+        "verify_s": {
+          "mean": 0.0016413634332517783,
+          "median": 0.0016206220025196671,
+          "p95": 0.0017131450003944337,
+          "max": 0.002120872995874379,
+          "n": 30
+        },
+        "sign_tries": {
+          "mean": 112729.56213592233,
+          "median": 76721.5,
+          "p95": 336371,
+          "max": 690399,
+          "n": 1030
+        },
+        "frac_within_2byte": 0.4533980582524272,
+        "chain_step_us": 0.46985045501060085
       }
     },
     {
       "name": "B",
       "p": {
-        "LOG2_L": 12,
-        "N": 6,
-        "G": 72,
+        "LOG2_L": 10,
+        "N": 13,
+        "G": 128,
         "ADDR": 160,
         "SKL": 128,
-        "NONCE_BYTES": 4
+        "NONCE_BYTES": 3
       },
       "a": {
-        "L": 4096,
-        "CHK_TARGET": 12285,
-        "grind_p": 0.00013427734738797898,
-        "grind_expected_tries": 7447.272525503611,
-        "log2_grind": 12.862496437163097,
-        "log2_valid_digests": 59.137503562836905,
-        "log10_p_nonce_exhausted": -250481.74803548312,
-        "log10_p_nonce_exhausted_2byte": -3.8220481572797107,
-        "sig_bytes": 67,
+        "L": 1024,
+        "CHK_TARGET": 6650,
+        "grind_p": 0.0003699650558419997,
+        "grind_expected_tries": 2702.9579799749204,
+        "log2_grind": 11.400323368657148,
+        "log2_valid_digests": 118.59967663134285,
+        "log10_p_nonce_exhausted": -2696.157523124788,
+        "log10_p_nonce_exhausted_2byte": -10.531865324706203,
+        "sig_bytes": 227,
         "pk_bytes": 20,
-        "sk_bytes": 105,
-        "table_bytes": 221184,
-        "hash_keygen": 24577,
-        "hash_verify_chain": 12285,
-        "hash_verify_total": 12287,
-        "sec_forge": 72,
+        "sk_bytes": 224,
+        "table_bytes": 212992,
+        "hash_keygen": 13313,
+        "hash_verify_chain": 6649,
+        "hash_verify_total": 6651,
+        "sec_forge": 128,
         "sec_keyonly": 160,
-        "sec_signer_collision": 42.43124821858155,
+        "sec_signer_collision": 70.70016168432858,
         "sec_hpk_collision": 80.0
       },
       "m": {
         "params": {
-          "LOG2_L": 12,
-          "N": 6,
-          "G": 72,
+          "LOG2_L": 10,
+          "N": 13,
+          "G": 128,
           "ADDR": 160,
           "SKL": 128,
           "INDEX_BYTES": 4,
-          "NONCE_BYTES": 4,
-          "CHK_TARGET": 12285
+          "NONCE_BYTES": 3,
+          "CHK_TARGET": 6650
         },
         "keygen_s": {
-          "mean": 0.023135867342352866,
-          "median": 0.0230742470594123,
-          "p95": 0.023654741002246737,
-          "max": 0.02454871602822095,
+          "mean": 0.006918832600543586,
+          "median": 0.006891070501296781,
+          "p95": 0.007799856997735333,
+          "max": 0.007992866005224641,
           "n": 30
         },
         "sign_s": {
-          "mean": 0.011327863969684888,
-          "median": 0.007472197466995567,
-          "p95": 0.022292805020697415,
-          "max": 0.06407694204244763,
+          "mean": 0.008285468033379099,
+          "median": 0.005619970001134789,
+          "p95": 0.015927380001812708,
+          "max": 0.03350342999328859,
           "n": 30
         },
         "verify_s": {
-          "mean": 0.011396416664744417,
-          "median": 0.011334366514347494,
-          "p95": 0.011825536959804595,
-          "max": 0.011958757997490466,
+          "mean": 0.0033692181321384853,
+          "median": 0.00318277799669886,
+          "p95": 0.003925992998119909,
+          "max": 0.00503789700451307,
           "n": 30
         },
         "sign_tries": {
-          "mean": 7244.906796116505,
-          "median": 5041.0,
-          "p95": 21566,
-          "max": 44971,
+          "mean": 2824.5941747572815,
+          "median": 1966.0,
+          "p95": 8435,
+          "max": 18202,
           "n": 1030
         },
         "frac_within_2byte": 1.0,
-        "chain_step_us": 0.9376417798921466
+        "chain_step_us": 0.4937377549867961
+      }
+    },
+    {
+      "name": "B+",
+      "p": {
+        "LOG2_L": 10,
+        "N": 13,
+        "G": 128,
+        "ADDR": 160,
+        "SKL": 128,
+        "NONCE_BYTES": 3,
+        "T": 9711
+      },
+      "a": {
+        "L": 1024,
+        "CHK_TARGET": 9711,
+        "grind_p": 5.498610399783415e-06,
+        "grind_expected_tries": 181864.1306246009,
+        "log2_grind": 17.472501500257973,
+        "log2_valid_digests": 112.52749849974202,
+        "log10_p_nonce_exhausted": -40.06437298921758,
+        "log10_p_nonce_exhausted_2byte": -0.15650145698913118,
+        "sig_bytes": 227,
+        "pk_bytes": 20,
+        "sk_bytes": 224,
+        "table_bytes": 212992,
+        "hash_keygen": 13313,
+        "hash_verify_chain": 3588,
+        "hash_verify_total": 3590,
+        "sec_forge": 128,
+        "sec_keyonly": 160,
+        "sec_signer_collision": 73.73625075012899,
+        "sec_hpk_collision": 80.0
+      },
+      "m": {
+        "params": {
+          "LOG2_L": 10,
+          "N": 13,
+          "G": 128,
+          "ADDR": 160,
+          "SKL": 128,
+          "INDEX_BYTES": 4,
+          "NONCE_BYTES": 3,
+          "CHK_TARGET": 9711
+        },
+        "keygen_s": {
+          "mean": 0.006861789399651267,
+          "median": 0.006624900997849181,
+          "p95": 0.008056996994127985,
+          "max": 0.008536464003555011,
+          "n": 30
+        },
+        "sign_s": {
+          "mean": 0.3658815687330692,
+          "median": 0.25991986600274686,
+          "p95": 0.9384307509972132,
+          "max": 1.3069358770007966,
+          "n": 30
+        },
+        "verify_s": {
+          "mean": 0.0017383105334981034,
+          "median": 0.0017032149989972822,
+          "p95": 0.0018911840015789494,
+          "max": 0.0023915310011943802,
+          "n": 30
+        },
+        "sign_tries": {
+          "mean": 186085.6796116505,
+          "median": 131150.0,
+          "p95": 560697,
+          "max": 1411796,
+          "n": 1030
+        },
+        "frac_within_2byte": 0.3029126213592233,
+        "chain_step_us": 0.4659028949754429
       }
     }
   ]

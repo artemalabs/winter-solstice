@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference checks with the Python implementation (wots.py / verify.py).
+"""Reference checks with the Python implementation (wots.py / verify.py in the repository's python/).
 
   refcheck.py vectors --set A|A+|B|B+ --seed HEX --msg HEX     deterministic key + signature
   refcheck.py verify  --set A|A+|B|B+  < lines                 verify JSON lines {"hpk","msg","sig"}
@@ -22,7 +22,8 @@ ap.add_argument("--seed", default="")
 ap.add_argument("--msg", default="")
 args = ap.parse_args()
 os.environ["WOTS_PARAMS"] = json.dumps(SETS[args.set])
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "python"))
 import wots                      # noqa: E402
 from verify import verify        # noqa: E402
 
