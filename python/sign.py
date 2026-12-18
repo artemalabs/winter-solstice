@@ -5,7 +5,8 @@ Usage:  sign.py "message" [-o sig.json]
         sign.py --file msg.bin [-o sig.json]
 """
 import argparse, json, secrets, sys, time
-from wots import *
+from wots import (CHK_TARGET, G_BYTES, L, MAX_NONCE, N, NONCE_BYTES, SKL_BYTES,
+                  chain_step, compute_hpk, digest, params, read_message, serialize_sig)
 
 
 def keygen(x=None, salt=None):

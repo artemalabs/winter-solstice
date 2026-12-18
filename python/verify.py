@@ -6,7 +6,8 @@ Usage:  verify.py sig.json "message" [--hpk HEX]
 Exit status 0 = valid, 1 = invalid.
 """
 import argparse, json, sys
-from wots import *
+from wots import (CHK_TARGET, L, N, chain_step, compute_hpk, deserialize_sig, digest,
+                  params, read_message, serialize_sig)
 
 
 def verify(hpk: bytes, msg: bytes, sig: bytes) -> bool:

@@ -1,5 +1,5 @@
 """Round-trip and tamper tests: python3 test_wots.py"""
-from wots import *
+from wots import ADDR_BYTES, G_BYTES, NONCE_BYTES, deserialize_sig, serialize_sig
 from sign import keygen, sign
 from verify import verify
 
