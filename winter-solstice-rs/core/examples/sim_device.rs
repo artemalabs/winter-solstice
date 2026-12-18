@@ -29,7 +29,7 @@ fn main() {
         let line = line.unwrap();
         let mut a = line.split_whitespace();
         let reply = match a.next() {
-            Some("info") => format!(r#"{{"type":"info","board":"simulator","chip":"host","cpu_mhz":0,"hash":"register driver on a software model","midstate":{},"firmware":"sim","sets":[{}]}}"#, h.inner.midstate, ALL_SETS.iter().map(|p| format!(r#"{{"name":"{}","sig_bytes":{},"target":{}}}"#, p.name, p.sig_bytes(), p.target())).collect::<Vec<_>>().join(",")),
+            Some("info") => format!(r#"{{"type":"info","board":"simulator","chip":"host","cpu_mhz":0,"hash":"register driver on a software model","midstate":{},"firmware":"sim","sets":[{}]}}"#, h.inner.midstate, ALL_SETS.iter().map(|p| format!(r#"{{"name":"{}","sig_bytes":{},"target":{},"verify_steps":{}}}"#, p.name, p.sig_bytes(), p.target(), p.verify_steps())).collect::<Vec<_>>().join(",")),
             Some("midstate") => { h.inner.midstate = a.next() == Some("on"); format!(r#"{{"type":"midstate","midstate":{}}}"#, h.inner.midstate) }
             Some("hashbench") => {
                 for len in [38, 40, 55, 70, 71] { writeln!(out, r#"{{"type":"hashbench","input_bytes":{len},"count":1,"reg_ns":1,"hal_ns":1}}"#).unwrap(); }
@@ -54,8 +54,8 @@ fn main() {
                     let mut sb = [0u8; MAX_SIG_BYTES]; let n = serialize(&p, &sg.sig, &mut sb);
                     h.count = 0; let t = Instant::now();
                     let ok = verify(&p, &mut h, hpk, &msg, &sb[..n]); let vu = t.elapsed().as_micros();
-                    writeln!(out, r#"{{"type":"run","set":"{}","sig_bytes":{},"hash":"{}","run":{},"keygen_us":{},"sign_us":{},"grind_us":{},"chains_us":0,"verify_us":{},"keygen_hashes":{},"sign_hashes":{},"verify_hashes":{},"blocks_saved":{},"tries":{},"valid":{},"hpk":"{}","msg":"{}","sig":"{}"}}"#,
-                        p.name, p.sig_bytes(), if h.inner.midstate { "reg+mid" } else { "reg" }, run, kg, su, su, vu, kh, sh, h.count, bs, sg.tries, ok, hex(hpk), hex(&msg), hex(&sb[..n])).unwrap();
+                    writeln!(out, r#"{{"type":"run","set":"{}","sig_bytes":{},"target":{},"hash":"{}","run":{},"keygen_us":{},"sign_us":{},"grind_us":{},"chains_us":0,"verify_us":{},"keygen_hashes":{},"sign_hashes":{},"verify_hashes":{},"blocks_saved":{},"tries":{},"valid":{},"hpk":"{}","msg":"{}","sig":"{}"}}"#,
+                        p.name, p.sig_bytes(), p.target(), if h.inner.midstate { "reg+mid" } else { "reg" }, run, kg, su, su, vu, kh, sh, h.count, bs, sg.tries, ok, hex(hpk), hex(&msg), hex(&sb[..n])).unwrap();
                 }
                 format!(r#"{{"type":"done","runs":{runs}}}"#)
             }
