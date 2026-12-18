@@ -243,7 +243,7 @@ def main():
     if args.sets:
         sets = [s for s in sets if s["name"] in args.sets.split(",")]
 
-    import hashlib, ssl
+    import ssl
     cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")),
                platform.processor()) if os.path.exists("/proc/cpuinfo") else platform.processor()
     env = {"cpu": cpu.replace("(R)", "").replace("(TM)", ""), "python": platform.python_version(),
