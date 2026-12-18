@@ -9,11 +9,10 @@ on the command line and put into WOTS_PARAMS here.
 """
 import argparse, json, os, sys
 
-# Must match the sets in winter_solstice (core/src/lib.rs).
-SETS = {"A":  {"LOG2_L": 10, "N": 12, "G": 120},
-        "A+": {"LOG2_L": 10, "N": 12, "G": 120, "T": 8952},
-        "B":  {"LOG2_L": 10, "N": 13, "G": 128},
-        "B+": {"LOG2_L": 10, "N": 13, "G": 128, "T": 9711}}
+PYTHON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "python")
+# The sets bench.py measures. They must match the sets in winter_solstice (core/src/lib.rs).
+with open(os.path.join(PYTHON, "paramsets.json")) as f:
+    SETS = {s.pop("name"): s for s in json.load(f)}
 
 ap = argparse.ArgumentParser()
 ap.add_argument("mode", choices=["vectors", "verify"])
@@ -22,8 +21,7 @@ ap.add_argument("--seed", default="")
 ap.add_argument("--msg", default="")
 args = ap.parse_args()
 os.environ["WOTS_PARAMS"] = json.dumps(SETS[args.set])
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "python"))
+sys.path.insert(0, PYTHON)
 import wots                      # noqa: E402
 from verify import verify        # noqa: E402
 
