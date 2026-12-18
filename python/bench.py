@@ -134,12 +134,6 @@ def fmt_log10(l):
 def fmt_ms(s): return f"{s * 1000:.1f}"
 
 
-def fmt_sci(x):
-    if x == 0: return "0"
-    e = math.floor(math.log10(x)); m = x / 10 ** e
-    return f"${m:.1f}\\times10^{{{e}}}$" if not (-2 <= e <= 3) else f"{x:.3g}"
-
-
 def tex_name(r):
     """Set name for use in a LaTeX macro name, which may hold only letters."""
     return r["name"].replace("+", "plus")
