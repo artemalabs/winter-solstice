@@ -31,6 +31,8 @@ pub const MAX_N: usize = 16;
 pub const MAX_BYTES: usize = 32;
 /// Largest signature for the supported limits.
 pub const MAX_SIG_BYTES: usize = MAX_BYTES + NONCE_BYTES + MAX_N * MAX_BYTES;
+/// Largest message the signer and verifier accept (the hash input is built in one stack buffer).
+pub const MAX_MSG: usize = 512;
 
 const INDEX_BYTES: usize = 4;
 /// Nonce width on the wire and in the digest input (nu = 3 bytes).
@@ -344,9 +346,6 @@ fn digest_of_input<H: Sha256>(p: &Params, h: &mut H, input: &[u8], c: &mut [u32;
     }
     sum
 }
-
-/// Largest message the signer and verifier accept (the hash input is built in one stack buffer).
-pub const MAX_MSG: usize = 512;
 
 /// Signs `msg` (at most [`MAX_MSG`] bytes). Grinds the nonce, then recomputes
 /// the revealed chain values from the secret (sum of digits + N hashes).
