@@ -22,6 +22,7 @@
 //! the signer here recomputes the revealed chain values from the secret, so
 //! it needs only a few hundred bytes of RAM.
 #![no_std]
+#![forbid(unsafe_code)]
 
 pub mod regsha;
 
