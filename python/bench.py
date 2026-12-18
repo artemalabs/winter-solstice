@@ -127,7 +127,7 @@ def fmt_log10(l):
     """format a probability given as log10"""
     if l > -3: return f"{10 ** l:.3g}"
     e = math.floor(l); m = 10 ** (l - e)
-    if e < -99: return f"$10^{{{fmt_int(round(l))}}}$".replace("{-", "{-")
+    if e < -99: return f"$10^{{{fmt_int(round(l))}}}$"
     return f"${m:.1f}\\times10^{{{e}}}$"
 
 
