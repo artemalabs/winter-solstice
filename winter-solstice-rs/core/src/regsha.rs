@@ -57,7 +57,10 @@ impl<R: ShaRegs> RegSha256<R> {
     #[inline(always)]
     fn write_block(&mut self, b: &[u8; 64]) {
         for i in 0..16 {
-            self.regs.write_m(i, u32::from_le_bytes([b[4 * i], b[4 * i + 1], b[4 * i + 2], b[4 * i + 3]]));
+            self.regs.write_m(
+                i,
+                u32::from_le_bytes([b[4 * i], b[4 * i + 1], b[4 * i + 2], b[4 * i + 3]]),
+            );
         }
     }
 
@@ -95,7 +98,11 @@ impl<R: ShaRegs> RegSha256<R> {
         for k in first..nblocks {
             Self::block(data, k, nblocks, &mut blk);
             self.write_block(&blk);
-            if k == 0 { self.regs.start() } else { self.regs.cont() }
+            if k == 0 {
+                self.regs.start()
+            } else {
+                self.regs.cont()
+            }
             self.wait();
             self.blocks_hashed += 1;
             if k == 0 && reusable {

@@ -25,10 +25,16 @@ fn matches_sha2_all_lengths_and_truncations() {
 fn midstate_reuse_is_correct() {
     let mut r = RegSha256::new(Model::default());
     let mut msg = [0u8; 72];
-    for (i, b) in msg.iter_mut().enumerate() { *b = i as u8; }
+    for (i, b) in msg.iter_mut().enumerate() {
+        *b = i as u8;
+    }
     for n in 0..2000u32 {
-        msg[68..72].copy_from_slice(&n.to_be_bytes());     // only the second block changes
-        if n % 500 == 0 { msg[3] ^= 1; }                    // sometimes the first block too
+        // only the second block changes
+        msg[68..72].copy_from_slice(&n.to_be_bytes());
+        // sometimes the first block too
+        if n % 500 == 0 {
+            msg[3] ^= 1;
+        }
         let want: [u8; 32] = sha2::Sha256::digest(msg).into();
         assert_eq!(Sha256::hash(&mut r, &msg), want);
     }
@@ -41,7 +47,12 @@ fn scheme_with_register_driver_matches_python_vectors() {
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
         let p = set_by_name(v["set"].as_str().unwrap()).unwrap();
-        let hex = |s: &str| (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect::<Vec<u8>>();
+        let hex = |s: &str| {
+            (0..s.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+                .collect::<Vec<u8>>()
+        };
         let mut h = RegSha256::new(Model::default());
         let sec = derive_secret(&p, &mut h, &hex(v["seed"].as_str().unwrap()));
         let pk = keygen(&p, &mut h, &sec).unwrap();

@@ -2,6 +2,7 @@
 //! and `examples/sim_device.rs`.
 use winter_solstice::regsha::ShaRegs;
 
+#[rustfmt::skip] // eight to a row, as in the standard
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -12,7 +13,9 @@ const K: [u32; 64] = [
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
-const IV: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+const IV: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
 
 fn compress(st: &mut [u32; 8], m: &[u32; 16]) {
     let mut w = [0u32; 64];
@@ -26,11 +29,22 @@ fn compress(st: &mut [u32; 8], m: &[u32; 16]) {
     for t in 0..64 {
         let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
         let ch = (e & f) ^ (!e & g);
-        let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[t]).wrapping_add(w[t]);
+        let t1 = h
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add(K[t])
+            .wrapping_add(w[t]);
         let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
         let maj = (a & b) ^ (a & c) ^ (b & c);
         let t2 = s0.wrapping_add(maj);
-        h = g; g = f; f = e; e = d.wrapping_add(t1); d = c; c = b; b = a; a = t1.wrapping_add(t2);
+        h = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(t1);
+        d = c;
+        c = b;
+        b = a;
+        a = t1.wrapping_add(t2);
     }
     for (s, v) in st.iter_mut().zip([a, b, c, d, e, f, g, h]) {
         *s = s.wrapping_add(v);
@@ -56,10 +70,31 @@ impl Model {
 }
 
 impl ShaRegs for Model {
-    fn write_m(&mut self, i: usize, w: u32) { assert_eq!(self.busy_polls, 0, "write while busy"); self.m[i] = w; }
-    fn write_h(&mut self, i: usize, w: u32) { assert_eq!(self.busy_polls, 0); self.h[i] = w; }
-    fn read_h(&mut self, i: usize) -> u32 { assert_eq!(self.busy_polls, 0, "read while busy"); self.h[i] }
-    fn start(&mut self) { self.run(IV) }
-    fn cont(&mut self) { let st = core::array::from_fn(|i| self.h[i].swap_bytes()); self.run(st) }
-    fn busy(&mut self) -> bool { if self.busy_polls > 0 { self.busy_polls -= 1; true } else { false } }
+    fn write_m(&mut self, i: usize, w: u32) {
+        assert_eq!(self.busy_polls, 0, "write while busy");
+        self.m[i] = w;
+    }
+    fn write_h(&mut self, i: usize, w: u32) {
+        assert_eq!(self.busy_polls, 0);
+        self.h[i] = w;
+    }
+    fn read_h(&mut self, i: usize) -> u32 {
+        assert_eq!(self.busy_polls, 0, "read while busy");
+        self.h[i]
+    }
+    fn start(&mut self) {
+        self.run(IV)
+    }
+    fn cont(&mut self) {
+        let st = core::array::from_fn(|i| self.h[i].swap_bytes());
+        self.run(st)
+    }
+    fn busy(&mut self) -> bool {
+        if self.busy_polls > 0 {
+            self.busy_polls -= 1;
+            true
+        } else {
+            false
+        }
+    }
 }
