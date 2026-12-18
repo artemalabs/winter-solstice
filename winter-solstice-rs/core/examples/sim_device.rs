@@ -32,7 +32,7 @@ fn main() {
             Some("info") => format!(r#"{{"type":"info","board":"simulator","chip":"host","cpu_mhz":0,"hash":"register driver on a software model","midstate":{},"firmware":"sim","sets":[{}]}}"#, h.inner.midstate, ALL_SETS.iter().map(|p| format!(r#"{{"name":"{}","sig_bytes":{},"target":{}}}"#, p.name, p.sig_bytes(), p.target())).collect::<Vec<_>>().join(",")),
             Some("midstate") => { h.inner.midstate = a.next() == Some("on"); format!(r#"{{"type":"midstate","midstate":{}}}"#, h.inner.midstate) }
             Some("hashbench") => {
-                for len in [26, 40, 55, 65, 72] { writeln!(out, r#"{{"type":"hashbench","input_bytes":{len},"count":1,"reg_ns":1,"hal_ns":1}}"#).unwrap(); }
+                for len in [38, 40, 55, 70, 71] { writeln!(out, r#"{{"type":"hashbench","input_bytes":{len},"count":1,"reg_ns":1,"hal_ns":1}}"#).unwrap(); }
                 r#"{"type":"done"}"#.to_string()
             }
             Some("bench") => {
