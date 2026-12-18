@@ -8,9 +8,12 @@ import argparse, json, secrets, sys, time
 from wots import *
 
 
-def keygen():
-    x = [secrets.token_bytes(SKL_BYTES) for _ in range(N)]
-    salt = secrets.token_bytes(G_BYTES)          # stands in for PRNG(wallet seed)
+def keygen(x=None, salt=None):
+    """A random key pair, or the one that follows from a given secret (x, salt)."""
+    if x is None:
+        x = [secrets.token_bytes(SKL_BYTES) for _ in range(N)]
+    if salt is None:
+        salt = secrets.token_bytes(G_BYTES)      # stands in for PRNG(wallet seed)
     # table[j][k] = position k on chain j   (spec's HashTable[k,j])
     table = []
     for j in range(N):
