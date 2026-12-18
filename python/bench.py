@@ -208,10 +208,11 @@ def write_tables(results, env):
                 f"\\newcommand{{\\benchcpu}}{{{env['cpu']}}}\n"
                 f"\\newcommand{{\\benchpython}}{{{env['python']}}}\n"
                 f"\\newcommand{{\\benchopenssl}}{{{env['openssl']}}}\n"
-                f"\\newcommand{{\\benchdate}}{{{env['date']}}}\n"
-                f"\\newcommand{{\\sharns}}{{{env['native_sha256_ns']:.0f}}}\n"
-                + "".join(f"\\newcommand{{\\verifyms{tex_name(r)}}}{{{r['a']['hash_verify_total'] * env['native_sha256_ns'] / 1e6:.1f}}}\n" for r in results)
-                + "".join(f"\\newcommand{{\\hashus{tex_name(r)}}}{{{r['m']['chain_step_us']:.2f}}}\n" for r in results))
+                f"\\newcommand{{\\benchdate}}{{{env['date']}}}\n")
+        if ns:      # there are no native figures without the openssl command
+            f.write(f"\\newcommand{{\\sharns}}{{{ns:.0f}}}\n"
+                    + "".join(f"\\newcommand{{\\verifyms{tex_name(r)}}}{{{r['a']['hash_verify_total'] * ns / 1e6:.1f}}}\n" for r in results))
+        f.write("".join(f"\\newcommand{{\\hashus{tex_name(r)}}}{{{r['m']['chain_step_us']:.2f}}}\n" for r in results))
 
 
 def main():
