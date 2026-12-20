@@ -12,8 +12,10 @@ fn pct(v: &mut [f64], q: f64) -> f64 {
 fn main() {
     let runs: u32 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(200);
     println!("nonce bytes {NONCE_BYTES}, {runs} runs per set, 32-byte messages, one core");
-    println!("{:<3} {:>5} {:>6} {:>6} {:>9} {:>9} {:>10} {:>10} {:>10} {:>9} {:>9}",
-        "set", "sig", "T", "C_ver", "keygen", "verify", "sign mean", "sign med", "sign p95", "tries", "1/p");
+    println!(
+        "{:<3} {:>5} {:>6} {:>6} {:>9} {:>9} {:>10} {:>10} {:>10} {:>9} {:>9}",
+        "set", "sig", "T", "C_ver", "keygen", "verify", "sign mean", "sign med", "sign p95", "tries", "1/p"
+    );
     for p in ALL_SETS {
         let mut h = SoftSha256;
         let (mut kg, mut ver, mut sg, mut tries) = (vec![], vec![], vec![], vec![]);
@@ -42,9 +44,20 @@ fn main() {
         let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
         let c_ver = p.verify_steps() + 2 + ((p.n * p.g_bytes + 9).div_ceil(64)) as u32;
         let inv_p = expected_tries(&p);
-        println!("{:<3} {:>4}B {:>6} {:>6} {:>7.2}ms {:>7.3}ms {:>8.2}ms {:>8.2}ms {:>8.2}ms {:>9.0} {:>9.0}",
-            p.name, p.sig_bytes(), p.target(), c_ver, mean(&kg) * 1e3, mean(&ver) * 1e3,
-            mean(&sg) * 1e3, pct(&mut sg.clone(), 0.5) * 1e3, pct(&mut sg.clone(), 0.95) * 1e3, mean(&tries), inv_p);
+        println!(
+            "{:<3} {:>4}B {:>6} {:>6} {:>7.2}ms {:>7.3}ms {:>8.2}ms {:>8.2}ms {:>8.2}ms {:>9.0} {:>9.0}",
+            p.name,
+            p.sig_bytes(),
+            p.target(),
+            c_ver,
+            mean(&kg) * 1e3,
+            mean(&ver) * 1e3,
+            mean(&sg) * 1e3,
+            pct(&mut sg.clone(), 0.5) * 1e3,
+            pct(&mut sg.clone(), 0.95) * 1e3,
+            mean(&tries),
+            inv_p
+        );
     }
 }
 
@@ -58,7 +71,9 @@ fn expected_tries(p: &Params) -> f64 {
         let mut window = 0f64;
         for s in 0..=t {
             window += ways[s];
-            if s >= l { window -= ways[s - l]; }
+            if s >= l {
+                window -= ways[s - l];
+            }
             next[s] = window;
         }
         ways = next;

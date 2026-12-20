@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference checks with the Python implementation (wots.py / verify.py).
+"""Reference checks with the Python implementation (wots.py, sign.py, verify.py in the repository's python/).
 
   refcheck.py vectors --set A|A+|B|B+ --seed HEX --msg HEX     deterministic key + signature
   refcheck.py verify  --set A|A+|B|B+  < lines                 verify JSON lines {"hpk","msg","sig"}
@@ -9,11 +9,10 @@ on the command line and put into WOTS_PARAMS here.
 """
 import argparse, json, os, sys
 
-# Must match the sets in winter_solstice (core/src/lib.rs).
-SETS = {"A":  {"LOG2_L": 10, "N": 12, "G": 120},
-        "A+": {"LOG2_L": 10, "N": 12, "G": 120, "T": 8952},
-        "B":  {"LOG2_L": 10, "N": 13, "G": 128},
-        "B+": {"LOG2_L": 10, "N": 13, "G": 128, "T": 9711}}
+PYTHON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "python")
+# The sets bench.py measures. They must match the sets in winter_solstice (core/src/lib.rs).
+with open(os.path.join(PYTHON, "paramsets.json")) as f:
+    SETS = {s.pop("name"): s for s in json.load(f)}
 
 ap = argparse.ArgumentParser()
 ap.add_argument("mode", choices=["vectors", "verify"])
@@ -22,8 +21,9 @@ ap.add_argument("--seed", default="")
 ap.add_argument("--msg", default="")
 args = ap.parse_args()
 os.environ["WOTS_PARAMS"] = json.dumps(SETS[args.set])
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PYTHON)
 import wots                      # noqa: E402
+from sign import keygen, sign    # noqa: E402
 from verify import verify        # noqa: E402
 
 
@@ -35,22 +35,10 @@ def derive(seed: bytes):
 
 
 def sign_det(seed: bytes, msg: bytes):
-    x, salt = derive(seed)
-    ys, cols = [], []
-    for j in range(wots.N):
-        h = wots.chain_step(0, j, salt, x[j]); col = [h]
-        for k in range(1, wots.L):
-            h = wots.chain_step(k, j, salt, h); col.append(h)
-        cols.append(col); ys.append(h)
-    hpk = wots.compute_hpk(ys)
-    nonce = 0
-    while True:
-        c = wots.digest(salt, msg, hpk, nonce)
-        if sum(c) == wots.CHK_TARGET:
-            break
-        nonce += 1
-    sig = wots.serialize_sig(salt, nonce, [cols[j][c[j]] for j in range(wots.N)])
-    return hpk, sig, nonce
+    """Key pair and signature from sign.py, with the secret derived from the seed."""
+    salt, _, hpk, table = keygen(*derive(seed))
+    salt, nonce, s = sign(salt, table, hpk, msg)
+    return hpk, wots.serialize_sig(salt, nonce, s), nonce
 
 
 if args.mode == "vectors":

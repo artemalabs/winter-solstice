@@ -11,7 +11,7 @@ import argparse, json, math, os, platform, statistics, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAPER_GEN = os.path.join(HERE, "..", "paper", "generated")
-PARAM_KEYS = ("LOG2_L", "N", "G", "ADDR", "SKL", "INDEX_BYTES", "NONCE_BYTES")
+PARAM_KEYS = ("LOG2_L", "N", "G", "ADDR", "SKL", "INDEX_BYTES", "NONCE_BYTES", "T")
 
 
 # ------------------------------------------------------------------ analysis
@@ -24,7 +24,8 @@ def exact_grind_probability(N, L, T):
 
 def analysis(p):
     W, N, G, ADDR = p["LOG2_L"], p["N"], p["G"], p["ADDR"]
-    L, T = 1 << W, p["N"] * ((1 << W) - 1) // 2
+    L = 1 << W
+    T = p.get("T", (N * (L - 1) + 1) // 2)      # default: the mean, rounded up, as in wots.py
     pr = exact_grind_probability(N, L, T)
     lg_inv_p = -math.log2(pr)
     nb = p["NONCE_BYTES"]
@@ -126,17 +127,16 @@ def fmt_log10(l):
     """format a probability given as log10"""
     if l > -3: return f"{10 ** l:.3g}"
     e = math.floor(l); m = 10 ** (l - e)
-    if e < -99: return f"$10^{{{fmt_int(round(l))}}}$".replace("{-", "{-")
+    if e < -99: return f"$10^{{{fmt_int(round(l))}}}$"
     return f"${m:.1f}\\times10^{{{e}}}$"
 
 
 def fmt_ms(s): return f"{s * 1000:.1f}"
 
 
-def fmt_sci(x):
-    if x == 0: return "0"
-    e = math.floor(math.log10(x)); m = x / 10 ** e
-    return f"${m:.1f}\\times10^{{{e}}}$" if not (-2 <= e <= 3) else f"{x:.3g}"
+def tex_name(r):
+    """Set name for use in a LaTeX macro name, which may hold only letters."""
+    return r["name"].replace("+", "plus")
 
 
 def write_tables(results, env):
@@ -197,7 +197,7 @@ def write_tables(results, env):
                 "\\begin{tabular}{@{}rrrrrrr@{}}\n\\toprule\n"
                 "$w$ & $N$ & $wN$ & $|\\sigma|$ & $\\mathbb{E}[\\text{tries}]$ & verify hashes & est.\\ verify (ms) \\\\\n\\midrule\n")
         for w, n in TRADEOFF:
-            a = analysis({"LOG2_L": w, "N": n, "G": 128, "ADDR": 160, "SKL": 128, "NONCE_BYTES": 4})
+            a = analysis({"LOG2_L": w, "N": n, "G": 128, "ADDR": 160, "SKL": 128, "NONCE_BYTES": 3})
             est = f"{a['hash_verify_total'] * ns / 1e6:.2f}" if ns else "--"
             f.write(f"{w} & {n} & {w * n} & {a['sig_bytes']}\\,B & {fmt_int(round(a['grind_expected_tries']))} & "
                     f"{fmt_int(a['hash_verify_total'])} & {est} \\\\\n")
@@ -208,10 +208,11 @@ def write_tables(results, env):
                 f"\\newcommand{{\\benchcpu}}{{{env['cpu']}}}\n"
                 f"\\newcommand{{\\benchpython}}{{{env['python']}}}\n"
                 f"\\newcommand{{\\benchopenssl}}{{{env['openssl']}}}\n"
-                f"\\newcommand{{\\benchdate}}{{{env['date']}}}\n"
-                f"\\newcommand{{\\sharns}}{{{env['native_sha256_ns']:.0f}}}\n"
-                + "".join(f"\\newcommand{{\\verifyms{r['name']}}}{{{r['a']['hash_verify_total'] * env['native_sha256_ns'] / 1e6:.1f}}}\n" for r in results)
-                + "".join(f"\\newcommand{{\\hashus{r['name']}}}{{{r['m']['chain_step_us']:.2f}}}\n" for r in results))
+                f"\\newcommand{{\\benchdate}}{{{env['date']}}}\n")
+        if ns:      # there are no native figures without the openssl command
+            f.write(f"\\newcommand{{\\sharns}}{{{ns:.0f}}}\n"
+                    + "".join(f"\\newcommand{{\\verifyms{tex_name(r)}}}{{{r['a']['hash_verify_total'] * ns / 1e6:.1f}}}\n" for r in results))
+        f.write("".join(f"\\newcommand{{\\hashus{tex_name(r)}}}{{{r['m']['chain_step_us']:.2f}}}\n" for r in results))
 
 
 def main():
@@ -243,7 +244,7 @@ def main():
     if args.sets:
         sets = [s for s in sets if s["name"] in args.sets.split(",")]
 
-    import hashlib, ssl
+    import ssl
     cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")),
                platform.processor()) if os.path.exists("/proc/cpuinfo") else platform.processor()
     env = {"cpu": cpu.replace("(R)", "").replace("(TM)", ""), "python": platform.python_version(),
@@ -253,16 +254,20 @@ def main():
     results = []
     for s in sets:
         p = {k: s[k] for k in PARAM_KEYS if k in s}
-        p.setdefault("ADDR", 160); p.setdefault("SKL", 128); p.setdefault("NONCE_BYTES", 4)
+        p.setdefault("ADDR", 160); p.setdefault("SKL", 128); p.setdefault("NONCE_BYTES", 3)
         print(f"set {s['name']}: {p}", file=sys.stderr)
         t0 = time.time()
         out = subprocess.run([sys.executable, os.path.abspath(__file__), "--worker",
                               "--runs", str(args.runs), "--grind-samples", str(args.grind_samples)],
                              env={**os.environ, "WOTS_PARAMS": json.dumps(p)}, cwd=HERE,
                              capture_output=True, text=True, check=True)
-        m = json.loads(out.stdout)
+        m, a = json.loads(out.stdout), analysis(p)
+        want = {k: v for k, v in p.items() if k != "T"} | {"CHK_TARGET": a["CHK_TARGET"]}
+        got = {k: m["params"][k] for k in want}
+        if got != want:
+            sys.exit(f"set {s['name']}: the worker measured {got}, not {want}")
         print(f"  done in {time.time() - t0:.0f}s", file=sys.stderr)
-        results.append({"name": s["name"], "p": p, "a": analysis(p), "m": m})
+        results.append({"name": s["name"], "p": p, "a": a, "m": m})
 
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
     with open(os.path.join(HERE, "results", "results.json"), "w") as f:

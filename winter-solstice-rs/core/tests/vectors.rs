@@ -10,7 +10,10 @@ impl Sha256 for Soft {
 }
 
 fn hex(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
 }
 
 fn set(name: &str) -> Params {
@@ -40,7 +43,11 @@ fn python_vectors() {
         let mut h = Counting::new(Soft);
         let sec = derive_secret(&p, &mut h, &seed);
         let pk = keygen(&p, &mut h, &sec).unwrap();
-        assert_eq!(&pk.hpk[..p.addr_bytes], &hex(v["hpk"].as_str().unwrap())[..], "hpk {line}");
+        assert_eq!(
+            &pk.hpk[..p.addr_bytes],
+            &hex(v["hpk"].as_str().unwrap())[..],
+            "hpk {line}"
+        );
         let signed = sign(&p, &mut h, &sec, &pk.hpk[..p.addr_bytes], &msg).unwrap();
         let mut out = [0u8; MAX_SIG_BYTES];
         let len = serialize(&p, &signed.sig, &mut out);
@@ -66,7 +73,8 @@ fn rejects_tampering() {
         assert!(verify(&p, &mut h, hpk, b"pay 1 BTC", sig));
         assert!(!verify(&p, &mut h, hpk, b"pay 2 BTC", sig));
         assert!(!verify(&p, &mut h, hpk, b"pay 1 BTC", &sig[..len - 1]));
-        for i in [0, p.g_bytes, p.g_bytes + 4, len - 1] {
+        // one byte each in the salt, the nonce, s[0] and s[N-1]
+        for i in [0, p.g_bytes, p.g_bytes + NONCE_BYTES, len - 1] {
             let mut bad = sig.to_vec();
             bad[i] ^= 1;
             assert!(!verify(&p, &mut h, hpk, b"pay 1 BTC", &bad), "flip byte {i}");

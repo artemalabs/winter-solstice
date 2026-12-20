@@ -3,14 +3,14 @@
 
   ws_bench.py info
   ws_bench.py hashbench [--count 20000]   ns per SHA-256: register driver vs esp-hal driver
-  ws_bench.py bench [--sets A A+ B B+] [--runs 20] [--seed HEX] [--no-midstate] [-o results.jsonl]
+  ws_bench.py bench [--sets A A+ B B+] [--runs 10] [--seed HEX] [--no-midstate] [-o results.jsonl]
   ws_bench.py vectors                     device signatures vs the Python reference, byte for byte
   ws_bench.py raw "bench B 1"             send one command, print the replies
 
 All hashing on the board uses the ESP32-S3 SHA-256 accelerator through its registers.
 
 `bench` checks every device signature with the Python reference verifier
-(ref/verify.py) and prints a summary. Needs: pip install pyserial
+(python/verify.py in this repository) and prints a summary. Needs: pip install pyserial
 """
 import argparse, json, os, statistics, subprocess, sys, time
 

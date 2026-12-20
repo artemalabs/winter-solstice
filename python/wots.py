@@ -13,22 +13,26 @@ import json
 import os
 
 # ---------------------------------------------------------------- parameters
-LOG2_L = 16              # W: bit width of each digest element c[j]
-N = 8                    # number of chains
-G = 128                  # bits: girth, the truncation of each chain element; also SALT length
+LOG2_L = 10              # W: bit width of each digest element c[j]
+N = 12                   # number of chains
+G = 120                  # bits: girth, the truncation of each chain element; also SALT length
 ADDR = 160               # bits: HPK
 SKL = 128                # bits: each private key element x[j]
 INDEX_BYTES = 4          # encoding width of k and j inside H
-NONCE_BYTES = 4          # encoding width of the nonce
+NONCE_BYTES = 3          # encoding width of the nonce (nu)
+T = None                 # required digit sum; None = the mean, rounded up: ceil(N(L-1)/2)
 
-# Optional override for benchmarking, e.g.  WOTS_PARAMS='{"LOG2_L":12,"N":6,"G":72}'
+# Optional override for benchmarking, e.g.  WOTS_PARAMS='{"LOG2_L":10,"N":12,"G":120,"T":8952}'
 for _k, _v in json.loads(os.environ.get("WOTS_PARAMS", "{}")).items():
-    if _k not in ("LOG2_L", "N", "G", "ADDR", "SKL", "INDEX_BYTES", "NONCE_BYTES"):
+    if _k not in ("LOG2_L", "N", "G", "ADDR", "SKL", "INDEX_BYTES", "NONCE_BYTES", "T"):
         raise ValueError(f"unknown parameter in WOTS_PARAMS: {_k}")
     globals()[_k] = int(_v)
 
 L = 1 << LOG2_L          # chain length
-CHK_TARGET = N * (L - 1) // 2   # required sum of c[0..N-1] (mean of the sum)
+MAX_SUM = N * (L - 1)
+# Required sum of c[0..N-1]. The verifier computes MAX_SUM - CHK_TARGET chain steps,
+# so a target above the mean cuts verification work at the cost of more nonce tries.
+CHK_TARGET = (MAX_SUM + 1) // 2 if T is None else T
 
 # ------------------------------------------------------------ derived values
 G_BYTES = G // 8
@@ -42,7 +46,7 @@ SIG_BYTES = G_BYTES + NONCE_BYTES + N * G_BYTES
 assert G % 8 == 0 and ADDR % 8 == 0 and SKL % 8 == 0
 assert C_BITS <= 256, "W*N must fit in one SHA-256 output"
 assert ADDR <= 256 and G <= 256
-assert (N * (L - 1)) % 2 == 0, "CHK target must be an integer"
+assert (MAX_SUM + 1) // 2 <= CHK_TARGET <= MAX_SUM, "target must lie between the mean and N(L-1)"
 
 
 def params():
