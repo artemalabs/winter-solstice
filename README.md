@@ -1,5 +1,8 @@
 # Winter Solstice: reference code
 
+- **White paper:** [Winter Solstice: A Compact Constant-Sum Winternitz One-Time Signature for Quantum-Secure Blockchains](https://artemalabs.com/wintersolstice/winter-solstice-white-paper.pdf)
+- **Overview for a general audience:** [artemalabs.com/wintersolstice](https://artemalabs.com/wintersolstice)
+
 Winter Solstice is a one-time, hash-based signature scheme for Bitcoin, built only on SHA-256.
 It is a constant-sum Winternitz signature. The signer grinds a nonce until the digest's digits sum
 to a fixed target, which removes the checksum chains. The verifier rebuilds the public key from the
@@ -224,13 +227,14 @@ in Python.
 | ESP32-S3, 240 MHz, hardware SHA: verify | 33.7 ms | 18.3 ms | 35.0 ms | 18.9 ms |
 | ESP32-S3: keygen | 65.8 ms | 65.8 ms | 68.1 ms | 68.1 ms |
 | ESP32-S3: sign, mean (median) | 53 ms (48 ms) | 1.11 s (0.83 s) | 57 ms (51 ms) | 1.65 s (1.14 s) |
-| x86 Xeon 2.3 GHz with SHA-NI: verify, one core | 0.29 ms | 0.16 ms | 0.31 ms | 0.17 ms |
+| x86 Xeon 2.3 GHz with SHA-NI: verify, one core | 0.28 ms | 0.15 ms | 0.31 ms | 0.17 ms |
 | Raspberry Pi 4, four cores: full block of signatures | 8.5 s | 4.6 s | 8.5 s | 4.6 s |
 
 ESP32-S3 figures are from 100 runs per set on a SuperMini; every run is in
-`winter-solstice-rs/host/results_esp32s3.jsonl`. For comparison, on the Raspberry Pi 4 a
-worst-case block of 80,000 Schnorr checks takes 4.6 s, and on the Xeon one Schnorr verification
-takes about 26 µs.
+`winter-solstice-rs/host/results_esp32s3.jsonl`. Xeon verification times are the measured
+chain-step time (46.2 ns, Table 7 of the paper, run 1) times the compressions per signature. For
+comparison, on the Raspberry Pi 4 a worst-case block of 80,000 Schnorr checks takes 4.6 s, and on
+the Xeon one Schnorr verification takes about 28 µs (Table 7, run 1).
 
 Verification time is constant: every signature costs exactly V chain steps.
 Signing time varies with the number of nonce tries, which is roughly geometric.
@@ -258,6 +262,9 @@ Signing time varies with the number of nonce tries, which is roughly geometric.
 - **Nonce length.** A 3-byte nonce gives 2^24 tries. Even at the raised targets the chance that no
   nonce works is below 10^-40; a 2-byte nonce would fail for most messages at A+ and B+.
 - **Verification budget.** The raised targets come from the Raspberry Pi 4 bound
-  C_max = 0.02·ρ·(166 + |σ|) compressions, with ρ ≈ 460 SHA-256 compressions per Schnorr
-  verification on that board. See Section 5 and Appendix A of the paper.
+  C_max = 0.02·ρ·(166 + |σ|) compressions, where ρ is the number of SHA-256 compressions that take
+  as long as one Schnorr verification on that board. ρ is 460 on one core; the bounds of 3,329
+  (A+) and 3,594 (B+) use ρ ≈ 457, from the throughput on all four cores. See Section 5 and
+  Appendix A of the
+  [paper](https://artemalabs.com/wintersolstice/winter-solstice-white-paper.pdf).
 - Supporting N > 16 needs `MAX_N` raised in `core/src/lib.rs`.
