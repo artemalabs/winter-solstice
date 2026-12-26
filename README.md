@@ -1,270 +1,121 @@
-# Winter Solstice: reference code
+# Winter Solstice
 
-- **White paper:** [Winter Solstice: A Compact Constant-Sum Winternitz One-Time Signature for Quantum-Secure Blockchains](https://artemalabs.com/wintersolstice/winter-solstice-white-paper.pdf)
-- **Overview for a general audience:** [artemalabs.com/wintersolstice](https://artemalabs.com/wintersolstice)
+Winter Solstice is a cryptographic hash function-based one-time signature scheme for Bitcoin, built only on SHA-256. It is described in [this paper](https://artemalabs.com/wintersolstice/winter-solstice-white-paper.pdf) by Markus Jakobsson, Chanathip Namprempre and Keir Finlow-Bates, and there is a [non-technical overview](https://artemalabs.com/wintersolstice) on our website as well.
 
-Winter Solstice is a one-time, hash-based signature scheme for Bitcoin, built only on SHA-256.
-It is a constant-sum Winternitz signature. The signer grinds a nonce until the digest's digits sum
-to a fixed target, which removes the checksum chains. The verifier rebuilds the public key from the
-signature and checks it against a 20-byte address.
+The paper presents two parameter sets, which trade signature size against the security margin. Set A truncates every chain value to 120 bits and results in 198-byte signatures. Set B uses 128 bit chain values, and produces 227-byte signatures. Both rely on the same argument: a forger can only attack a signature between the spend being broadcast and its confirmation and sufficient subsequent block discoveries. Set B adds a further margin of safety for anyone who wants more than set A provides.
 
-This repository holds two implementations that produce byte-identical signatures:
+Each set also has a variant with a higher target sum (A+ and B+), keeping the signature the same size but approximately halving the verifier's work at the cost of slower signing; see [Parameter sets](#parameter-sets) for details on this trade-off.
 
-```
-python/              Python reference: the specification in executable form, plus benchmarks
-winter-solstice-rs/  Rust: a no_std library, ESP32-S3 benchmark firmware, and a host script
-```
+## Sizes
 
-The Python code is the reference. If the two disagree, Python is right until shown otherwise.
+| | Set A | Set B |
+|---|---|---|
+| Signature | **198 bytes**† | **227 bytes**† |
+| Public key hash, stored in the output | 20 bytes\* | 20 bytes\* |
+| Public key sent when spending | none, it is recomputed from the signature | none |
+| Secret key | 227 bytes | 244 bytes |
+| Signatures per key | one | one |
 
-> **Status: research code.** It exists to check the specification and to measure performance.
-> It is not wallet software: keys are not handled with production care, deterministic secrets
-> come from a simple derivation rather than a proper KDF, and nothing has been audited.
+† A signature is the salt (15 bytes in set A, 16 in set B), a 3-byte nonce, and one 15- or 16-byte hash value for each of 12 or 13 chains.
 
----
+\* A 32-byte public key hash is just as easy to use. The signature stays the same size and verification costs remain the same, but each associated output is 12 bytes larger. We estimate that a 20-byte hash is enough when one person controls the private key; outputs that commit to values chosen by several parties, such as a multisig, should probably use 32 bytes.
 
-## The scheme in one page
+## Architectural overview
 
-**Parameters**
+The scheme starts from established work:
 
-| Symbol | Meaning |
-|---|---|
-| L = 2^w | chain length; w is the bit width of each digest digit |
-| N | number of chains, and of digits in the digest |
-| G | truncation length ("girth") of every chain value and of the salt, in bits |
-| ADDR | address length, 160 bits |
-| T | target digit sum; by default the mean, ⌈N(L−1)/2⌉ |
-| ν | nonce length, 3 bytes |
+- **Winternitz one-time signatures:** the signer reveals one value from each of several hash chains, and the verifier hashes each value forward to the end of its chain to check for public key correspondance.
+- **A constant-sum encoding in place of the checksum (Vaudenay, 1992):** only digests whose digits add up to a fixed target are accepted. Forging a different message with the same sum would mean going backwards on at least one chain, so the checksum chains are no longer needed.
+- **Nonce grinding to reach that sum (Hülsing et. al, 2022):** the signer tries nonces until the digest has the right sum.
 
-**Hash functions** (all SHA-256, truncated; integers are big-endian, `<x>_n` is x in n bytes)
+To this we add:
 
-```
-chain step   F(k, j, S, v) = Trunc_G( SHA256( <k>_4 || <j>_4 || S || v ) )
-digest       D = Trunc_{wN}( SHA256( S || M || HPK || <nonce>_3 ) )   -> N digits d_j in [0, L-1]
-address      HPK = Trunc_160( SHA256( y_0 || y_1 || ... || y_{N-1} ) )
-```
+- **A salt for each key**, mixed into every hash, so an attacker cannot precompute chain values to attack many keys at once.
+- **A chain hash that includes the element's position and the salt.** Every step of every chain uses a different function, which also prevents precomputation.
+- **Security sized to the time a key is exposed.** A coin's public key is revealed only when the coin is spent, so a forger has a limited time until the transaction is buried under enough blocks. Before that, only a 160-bit hash of the public key is visible. The parameters are chosen separately for these two differing threat scenarios.
+- **Truncation of every chain value to 120 or 128 bits.** Truncation is what makes the signatures small, and the short exposure window is why it is secure enough.
+- **A bound on verification cost derived from Bitcoin's current worst case.** We assume that a full block of signatures must verify on a Raspberry Pi 4 in comparable time to a worst-case block of 80,000 Schnorr signatures. Raising the target sum lowers the verifier's work until it meets that bound, which results in sets A+ and B+.
+- **A proposal for charging the verification opcode in consensus.** Each check is charged its cost in Schnorr verifications against Tapscript's per-input validation budget, and the budget also counts the input's non-witness bytes, so that no block, however its signatures are arranged, can demand much more verification time than a worst-case block today.
 
-**Algorithms**
-- **Keygen:** pick secrets x_j and a salt S. Chain j starts at F(0, j, S, x_j) and runs up to
-  position L−1. Its top value y_j is the chain's public key. The address is the hash of all the y_j.
-- **Sign:** try nonces until the digest's digits sum exactly to T (2,600 to 2,700 tries on average
-  at the mean target for the sets below). Reveal the chain value at position d_j on each chain.
-  Signature = `S || nonce || s_0 || ... || s_{N-1}`.
-- **Verify:** recompute D and check that its digits sum to T. Walk each chain from d_j up to L−1,
-  hash the tops and compare the result with the address. The work is always exactly
-  V = N(L−1) − T chain steps, whatever the signature.
+The verifier recomputes the public key from the signature and compares its hash with the address, so the public key never goes on chain. Sections 2 and 3 of the paper give the construction and the security argument, and Section 5 covers verification cost and the opcode.
 
-The sum must equal T exactly. A forger can always hash a chain further up, so if larger sums were
-accepted, digits could be raised without inverting anything.
+## About this code
 
-**One key, one signature.** Signing two different messages with the same key reveals values low
-enough on the chains to allow forgery. Each address must sign exactly once.
+This is research code, written to show developers how the scheme in the paper can be implemented. A few short Python functions alongside a paper are usually easier to follow than the paper alone. It is specifically not a secure drop-in library: it has not been audited, does not handle keys safely, and it should not be used to protect real money.
 
-**Parameter sets**
+The repository has both a Python reference implementation for readability, and a Rust library for performance analysis, which under testing produced byte-identical signatures. ESP32-S3 firmware is also provided, as used for the hardware timings in the paper.
 
-Both sets give about 128-bit security. Each comes with two targets: T at the mean, where signing
-needs the fewest nonce tries, and T raised (A+ and B+) so that a full block of signatures verifies
-on a Raspberry Pi 4 no slower than a worst-case block of Schnorr signatures.
+## How it relates to Bitcoin
 
-| Set | w | N | G | Signature | Target T | Verify (compressions) | Expected nonce tries |
-|---|---|---|---|---|---|---|---|
-| **A**  | 10 | 12 | 120 | **198 B** | 6,138 (mean) | 6,143 | 2,599 |
-| **A+** | 10 | 12 | 120 | **198 B** | 8,952 | 3,329 | 120,130 |
-| B  | 10 | 13 | 128 | 227 B | 6,650 (mean) | 6,655 | 2,703 |
-| B+ | 10 | 13 | 128 | 227 B | 9,711 | 3,594 | 181,864 |
+**Is this P2WPKH?** No. The public key hash is 20 bytes, the same size as in P2WPKH ([BIP 141](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki)), but it is computed completely differently. P2WPKH uses RIPEMD-160(SHA-256(key)) of an elliptic curve key. Winter Solstice uses the first 20 bytes of the SHA-256 of its chain ends. Existing P2WPKH outputs cannot be spent with a Winter Solstice signature.
 
-Signature size is G/8 + ν + N·G/8 bytes. Verification costs N(L−1) − T chain steps plus 5 or 6
-compressions for the digest and the address.
+**Can Bitcoin verify these signatures today?** No. That requires a soft fork that adds a signature-checking opcode. The paper proposes how such an opcode should be charged for its verification work, and a BIP is under construction. The code here signs and verifies plain bytes, and contains no transaction, script or address handling. In a transaction, the message would be the 32-byte signature hash.
 
----
+**What happens if a key signs twice?** Signing two different messages with one key can let someone else forge a signature, which rules out address reuse. A justification for this restriction is provided in the paper. It also means that an unconfirmed transaction cannot be replaced by fee (RBF, [BIP 125](https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki)) by simply signing a new version with the same key. We have a method to support replacement safely called "Ratchet chains", which will be published separately. Raising the fee with a child transaction (CPFP) already works, because the child is signed with a different key and uses a different salt.
 
-## Python (`python/`)
+### Compared with other schemes
 
-Needs Python 3.9 or newer and nothing outside the standard library.
+| Scheme | Specified in | Signature | Public key in the witness | Input weight | Post-quantum | Signatures per key |
+|---|---|---|---|---|---|---|
+| ECDSA, P2WPKH | BIP 141, 143 | about 72 bytes | 33 bytes | 272 WU (68 vB) | no | many |
+| Schnorr, Taproot key path | BIP 340, 341 | 64 bytes | none | 230 WU (57.5 vB) | no | many |
+| **Winter Solstice A** | no BIP yet | **198 bytes** | none | 364 WU (91 vB) | yes | one |
+| **Winter Solstice B** | no BIP yet | **227 bytes** | none | 393 WU (98.25 vB) | yes | one |
+| SHRINCS | [BIP 363](https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md) (draft) | 548 to 4,615 bytes, or 5,777 in stateless fallback | 48 bytes | not calculated | yes | many |
 
-| File | Purpose |
-|---|---|
-| `wots.py` | Parameters, primitives (`chain_step`, `digest`, `compute_hpk`) and serialization. The module docstring states the exact construction. |
-| `sign.py` | Generates a random one-time key and signs a message; writes JSON. |
-| `verify.py` | Verifies a signature JSON against a message and address. |
-| `test_wots.py` | Round-trip and tamper tests. |
-| `bench.py` | Benchmarks every set in `paramsets.json`; writes `results/results.json`, and LaTeX tables to `paper/generated/` at the top of the repository (created when needed, not tracked). |
-| `paramsets.json` | The parameter sets that `bench.py` runs. |
+Input weight is for one input with one signature: 164 weight units of non-witness data plus the witness. The Winter Solstice rows assume a dedicated output type whose witness holds only the signature. SHRINCS sizes are from version 0.2.0 of BIP 363.
+
+[BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) (P2MR, currently a draft) proposes an output type without Taproot's key path, and leaves post-quantum signatures to later proposals. A Winter Solstice opcode could be used inside a P2MR script. The input would then be larger than shown above, because the witness must also carry the script and its Merkle path, but the signature would stay the same size.
+
+## Trying it
+
+The Python code needs version 3.9 or later and no other packages.
 
 ```bash
 cd python
-```
-
-```bash
+python3 sign.py "hello" -o sig.json     # makes a new key and signs with it
+python3 verify.py sig.json "hello"      # VALID
+python3 verify.py sig.json "goodbye"    # INVALID
 python3 test_wots.py
 ```
 
-```bash
-python3 sign.py "hello" -o sig.json
-```
+To read the code, start with `wots.py`, which defines the hash inputs, encodings and parameters. `sign.py` and `verify.py` are short and follow Algorithm 1 in the paper.
 
-```bash
-python3 verify.py sig.json "hello"
-```
-
-```bash
-python3 bench.py --runs 30
-```
-
-**Choosing parameters.** `wots.py` defaults to set A. To run another set without editing code, pass
-JSON in `WOTS_PARAMS` (this example is set B+):
-
-```bash
-WOTS_PARAMS='{"LOG2_L":10,"N":13,"G":128,"T":9711}' python3 test_wots.py
-```
-
-`bench.py` does this for you: it runs each set from `paramsets.json` in its own subprocess, because
-the parameters are module globals. To try a new set, add a line to `paramsets.json`.
-The full run takes about 10 minutes, nearly all of it nonce tries for A+ and B+; pass a lower
-`--grind-samples` (default 1000) for a quicker one.
-
-Python is about 10× slower than the Rust code on a desktop (under a second for a set A key, signature and verification). Use it for correctness, not timing.
-
----
-
-## Rust (`winter-solstice-rs/`)
-
-```
-core/       the `winter-solstice` crate: no_std, no allocation
-firmware/   ESP32-S3 benchmark firmware (T-Display-S3 or SuperMini)
-host/       ws_bench.py, which drives the board over USB; ref/refcheck.py checks it against python/
-```
-
-`winter-solstice-rs/README.md` has full build, flash and protocol details. A summary follows.
-
-### `core/`: the library
-
-- `src/lib.rs`: `Params` (with `SET_A`, `SET_A_FAST`, `SET_B` and `SET_B_FAST`), `keygen`, `sign`, `grind`, `verify`,
-  `serialize`/`deserialize`, and `derive_secret` for reproducible test keys. Hashing goes through a
-  small `Sha256` trait, so the same code runs on software or hardware SHA. `Counting<H>` counts hash
-  calls.
-- `src/regsha.rs`: a driver for a SHA-256 peripheral written against a register trait. It pads in
-  RAM, writes 64-byte blocks, reads back only the words it needs, and can cache the state after a
-  repeated first block (midstate).
-- Feature `soft` enables `SoftSha256`, which uses the `sha2` crate, for desktop use.
-- The limits are fixed at compile time: `MAX_N = 16`, `MAX_BYTES = 32`, `MAX_MSG = 512`.
-
-Run the tests on your computer with stable Rust:
+The Rust library is in `winter-solstice-rs/core`. It is `no_std` and does not request memory from a heap at runtime. Its tests compare it with vector signatures generated by the Python code, and the example times all four parameter sets on your machine:
 
 ```bash
 cd winter-solstice-rs/core
-```
-
-```bash
 cargo test --release
-```
-
-The tests check:
-- `tests/vectors.rs`: byte-for-byte agreement with the Python reference (`tests/vectors.jsonl`),
-  tampered signatures, and exact hash counts.
-- `tests/regsha_model.rs`: the register driver against a software model of the ESP32-S3 SHA
-  peripheral, for every message length from 0 to 299 bytes, six truncated output lengths from 1 to
-  31 bytes, and midstate reuse.
-
-`examples/server_bench.rs` times keygen, signing and verification of all four sets on your computer, on
-one core:
-
-```bash
 cargo run --release --features soft --example server_bench
 ```
 
-`examples/sim_device.rs` speaks the firmware's USB protocol over stdin/stdout, so the host script
-can be tested without a board; the Rust README shows how to connect the two.
+To run the benchmarks on an ESP32-S3 board, see [the Rust README](winter-solstice-rs/README.md).
 
-### `firmware/`: ESP32-S3 benchmark
+## Parameter sets
 
-Needs the Xtensa Rust toolchain (`espup`) and `espflash`; see the Rust README. Build and flash
-from `winter-solstice-rs/firmware/`.
+| Set | Signature | Chains | Hash truncated to | Target sum | SHA-256 compressions to verify | Average nonces tried to sign |
+|---|---|---|---|---|---|---|
+| A  | 198 bytes | 12 | 120 bits | 6,138 | 6,143 | 2,599 |
+| A+ | 198 bytes | 12 | 120 bits | 8,952 | 3,329 | 120,130 |
+| B  | 227 bytes | 13 | 128 bits | 6,650 | 6,655 | 2,703 |
+| B+ | 227 bytes | 13 | 128 bits | 9,711 | 3,594 | 181,864 |
 
-LilyGO T-Display-S3 (the default):
+Every chain has 1,024 elements. The signer tries nonces until the digits of the message digest add up to the target sum. A higher target means more work for the signer and less for the verifier. A+ and B+ use targets high enough that a Raspberry Pi 4 can verify a full block of signatures as quickly as a worst-case block of Schnorr signatures, that is in about five seconds. Section 5 of the paper explains how we chose them, and Appendix A has all the timings.
 
-```bash
-cargo run --release
-```
-
-ESP32-S3 SuperMini:
-
-```bash
-cargo run --release --no-default-features --features supermini
-```
-
-All hashing uses the chip's SHA-256 accelerator through direct register access.
-
-### `host/`: drive the board
+The Python scripts use set A unless you override it:
 
 ```bash
-cd winter-solstice-rs/host
+WOTS_PARAMS='{"LOG2_L":10,"N":13,"G":128,"T":9711}' python3 test_wots.py    # B+
 ```
+
+`python3 bench.py` measures every set listed in `python/paramsets.json`. It takes about ten minutes, mostly on A+ and B+. Use `--grind-samples 100` for a quicker, less statistically accurate run.
+
+## Changing the scheme
+
+If the two implementations disagree, treat the Python as correct. After changing the construction, regenerate each line of `winter-solstice-rs/core/tests/vectors.jsonl` from the Python code, using the set, seed and message already on that line:
 
 ```bash
-pip install pyserial
+python3 winter-solstice-rs/host/ref/refcheck.py vectors --set A --seed <hex> --msg <hex>
 ```
 
-```bash
-python3 ws_bench.py vectors
-```
-
-```bash
-python3 ws_bench.py bench --runs 100 -o results.jsonl
-```
-
-Other commands are `info`, `hashbench` and `raw`. `vectors` checks that the board's signatures
-match the Python reference byte for byte, with midstate on and off. `bench` times keygen, signing
-(split into nonce grind and chain values) and verification, then re-verifies every device signature
-in Python.
-
----
-
-## Measured performance
-
-| | A | A+ | B | B+ |
-|---|---|---|---|---|
-| ESP32-S3, 240 MHz, hardware SHA: verify | 33.7 ms | 18.3 ms | 35.0 ms | 18.9 ms |
-| ESP32-S3: keygen | 65.8 ms | 65.8 ms | 68.1 ms | 68.1 ms |
-| ESP32-S3: sign, mean (median) | 53 ms (48 ms) | 1.11 s (0.83 s) | 57 ms (51 ms) | 1.65 s (1.14 s) |
-| x86 Xeon 2.3 GHz with SHA-NI: verify, one core | 0.28 ms | 0.15 ms | 0.31 ms | 0.17 ms |
-| Raspberry Pi 4, four cores: full block of signatures | 8.5 s | 4.6 s | 8.5 s | 4.6 s |
-
-ESP32-S3 figures are from 100 runs per set on a SuperMini; every run is in
-`winter-solstice-rs/host/results_esp32s3.jsonl`. Xeon verification times are the measured
-chain-step time (46.2 ns, Table 7 of the paper, run 1) times the compressions per signature. For
-comparison, on the Raspberry Pi 4 a worst-case block of 80,000 Schnorr checks takes 4.6 s, and on
-the Xeon one Schnorr verification takes about 28 µs (Table 7, run 1).
-
-Verification time is constant: every signature costs exactly V chain steps.
-Signing time varies with the number of nonce tries, which is roughly geometric.
-
----
-
-## Conventions and pitfalls
-
-- Integers inside hashes are big-endian: k and j take 4 bytes, the nonce 3. Digest digits are read big-endian,
-  w bits at a time, from the top of the SHA-256 output.
-- Positions count from 0. Chain j starts at position 0 with F(0, j, S, x_j) and ends at L−1.
-- The salt is G bits long and is mixed into every chain step. It is part of the signature, and it
-  stays hidden until the coins are spent.
-- Count verification cost in SHA-256 compressions, not hash calls. The digest and the address hash
-  can each span several 64-byte blocks.
-- Any change to the construction means regenerating `core/tests/vectors.jsonl` from Python, with
-  `host/ref/refcheck.py vectors`. Then run `cargo test` and `ws_bench.py vectors` on a board.
-
-## Notes
-
-- **Choosing T.** Raising T lowers the verifier's work N(L−1) − T and raises the signer's expected
-  tries. The probability per try is ν_{N,L}(T) / L^N, where ν counts the N-tuples in [0, L−1] that
-  sum to T. Security does not depend on T: a forger must still lower at least one digit, which means
-  inverting a chain step.
-- **Nonce length.** A 3-byte nonce gives 2^24 tries. Even at the raised targets the chance that no
-  nonce works is below 10^-40; a 2-byte nonce would fail for most messages at A+ and B+.
-- **Verification budget.** The raised targets come from the Raspberry Pi 4 bound
-  C_max = 0.02·ρ·(166 + |σ|) compressions, where ρ is the number of SHA-256 compressions that take
-  as long as one Schnorr verification on that board. ρ is 460 on one core; the bounds of 3,329
-  (A+) and 3,594 (B+) use ρ ≈ 457, from the throughput on all four cores. See Section 5 and
-  Appendix A of the
-  [paper](https://artemalabs.com/wintersolstice/winter-solstice-white-paper.pdf).
-- Supporting N > 16 needs `MAX_N` raised in `core/src/lib.rs`.
+Then rerun `cargo test --release`, and `ws_bench.py vectors` if you have a board. The Rust library allows at most 16 chains and 512-byte messages; both limits are constants in `core/src/lib.rs`.
