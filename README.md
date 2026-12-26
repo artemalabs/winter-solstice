@@ -55,13 +55,13 @@ The repository has both a Python reference implementation for readability, and a
 
 ### Compared with other schemes
 
-| Scheme | Specified in | Signature | Public key in the witness | Input weight | Post-quantum |
-|---|---|---|---|---|---|---|
-| ECDSA, P2WPKH | BIP 141, 143 | about 72 bytes | 33 bytes | 272 WU (68 vB) | no |
-| Schnorr, Taproot key path | BIP 340, 341 | 64 bytes | none | 230 WU (57.5 vB) | no |
-| **Winter Solstice A** | no BIP yet | **198 bytes** | none | 364 WU (91 vB) | yes |
-| **Winter Solstice B** | no BIP yet | **227 bytes** | none | 393 WU (98.25 vB) | yes |
-| SHRINCS | [BIP 363](https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md) (draft) | 548 to 4,615 bytes, or 5,777 in stateless fallback | 48 bytes | not calculated | yes |
+| Scheme | Specified in | Signature | Input weight | Post-quantum |
+|---|---|---|---|---|
+| ECDSA, P2WPKH | BIP 141, 143 | about 72 bytes | 272 WU (68 vB) | no |
+| Schnorr, Taproot key path | BIP 340, 341 | 64 bytes | 230 WU (57.5 vB) | no |
+| **Winter Solstice A** | no BIP yet | **198 bytes** | 364 WU (91 vB) | yes |
+| **Winter Solstice B** | no BIP yet | **227 bytes** | 393 WU (98.25 vB) | yes |
+| SHRINCS | [BIP 363](https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md) (draft) | 548 to 4,615 bytes, or 5,777 in stateless fallback | not calculated | yes |
 
 Input weight is for one input with one signature: 164 weight units of non-witness data plus the witness. The Winter Solstice rows assume a dedicated output type whose witness holds only the signature. SHRINCS sizes are from version 0.2.0 of BIP 363.
 
