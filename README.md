@@ -2,7 +2,7 @@
 
 Winter Solstice is a cryptographic hash function-based one-time signature scheme for Bitcoin, built only on SHA-256. It is described in [this paper](https://artemalabs.com/wintersolstice/winter-solstice-white-paper.pdf) by Markus Jakobsson, Chanathip Namprempre and Keir Finlow-Bates, and there is a [non-technical overview](https://artemalabs.com/wintersolstice) on our website as well.
 
-The paper presents two parameter sets, which trade signature size against the security margin. Set A truncates every chain value to 120 bits and results in 198-byte signatures. Set B uses 128 bit chain values, and produces 227-byte signatures. Both rely on the same argument: a forger can only attack a signature between the spend being broadcast and its confirmation and sufficient subsequent block discoveries. Set B adds a further margin of safety for anyone who wants more than set A provides.
+The paper presents two parameter sets, which trade signature size against the security margin. Set A truncates every chain value to 120 bits and results in 198-byte signatures. Set B uses 128-bit chain values, and produces 227-byte signatures. Both rely on the same argument: a forger can only attack a signature between the spend being broadcast and its confirmation and sufficient subsequent block discoveries. Set B adds a further margin of safety for anyone who wants more than set A provides.
 
 Each set also has a variant with a higher target sum (A+ and B+), keeping the signature the same size but approximately halving the verifier's work at the cost of slower signing; see [Parameter sets](#parameter-sets) for details on this trade-off.
 
@@ -24,9 +24,9 @@ Each set also has a variant with a higher target sum (A+ and B+), keeping the si
 
 The scheme starts from established work:
 
-- **Winternitz one-time signatures:** the signer reveals one value from each of several hash chains, and the verifier hashes each value forward to the end of its chain to check for public key correspondance.
+- **Winternitz one-time signatures:** the signer reveals one value from each of several hash chains, and the verifier hashes each value forward to the end of its chain to check for public key correspondence.
 - **A constant-sum encoding in place of the checksum (Vaudenay, 1992):** only digests whose digits add up to a fixed target are accepted. Forging a different message with the same sum would mean going backwards on at least one chain, so the checksum chains are no longer needed.
-- **Nonce grinding to reach that sum (Hülsing et. al, 2022):** the signer tries nonces until the digest has the right sum.
+- **Nonce grinding to reach that sum (Hülsing et al., 2022):** the signer tries nonces until the digest has the right sum.
 
 To this we add:
 
