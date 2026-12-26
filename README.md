@@ -63,7 +63,7 @@ The repository has both a Python reference implementation for readability, and a
 | **Winter Solstice B** | no BIP yet | **227 bytes** | 393 WU (98.25 vB) | yes | one* |
 | SHRINCS | [BIP 363](https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md) (draft) | 548 to 4,615 bytes, or 5,777 in stateless fallback | not calculated | yes | many |
 
-* Replace-by-fee (RBF) is, however supported with an extra chain element. Winter Solstice keys sign once, which matches how Bitcoin outputs are normally spent and is what keeps the signature at 198 bytes. SHRINCS outputs commit to a set of one-time keys and include a stateless fallback, at a larger size.
+\* Replace-by-fee (RBF) is, however supported with an extra chain element. Winter Solstice keys sign once, which matches how Bitcoin outputs are normally spent and is what keeps the signature at 198 bytes. SHRINCS outputs commit to a set of one-time keys and include a stateless fallback, at a larger size.
 
 Input weight is for one input with one signature: 164 weight units of non-witness data plus the witness. The Winter Solstice rows assume a dedicated output type whose witness holds only the signature. SHRINCS sizes are from version 0.2.0 of BIP 363.
 
