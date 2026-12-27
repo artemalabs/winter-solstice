@@ -18,7 +18,7 @@ Each set also has a variant with a higher target sum (A+ and B+), keeping the si
 
 † A signature is the salt (15 bytes in set A, 16 in set B), a 3-byte nonce, and one 15- or 16-byte hash value for each of 12 or 13 chains.
 
-\* A 32-byte public key hash is just as easy to use. The signature stays the same size and verification costs remain the same, but each associated output is 12 bytes larger. We estimate that a 20-byte hash is enough when one person controls the private key; outputs that commit to values chosen by several parties, such as a multisig, should probably use 32 bytes.
+\* A 32-byte public key hash is just as easy to use. The signature stays the same size and verification costs remain the same, but each associated output is 12 bytes larger. Finding a preimage of a 20-byte hash takes about 2^160 hash evaluations classically, or about 2^80 sequential Grover iterations on an ideal quantum computer, which is enough when one person controls the private key. Outputs that commit to values chosen by several parties, such as a multisig, should use 32 bytes, because a collision in a 20-byte hash takes only about 2^80 evaluations classically.
 
 ## Architectural overview
 
@@ -30,7 +30,7 @@ The scheme starts from established work:
 
 To this we add:
 
-- **A salt for each key**, mixed into every hash, so an attacker cannot precompute chain values to attack many keys at once.
+- **A salt for each key**, mixed into every chain hash, so an attacker cannot precompute chain values to attack many keys at once.
 - **A chain hash that includes the element's position and the salt.** Every step of every chain uses a different function, which also prevents precomputation.
 - **Security sized to the time a key is exposed.** A coin's public key is revealed only when the coin is spent, so a forger has a limited time until the transaction is buried under enough blocks. Before that, only a 160-bit hash of the public key is visible. The parameters are chosen separately for these two differing threat scenarios.
 - **Truncation of every chain value to 120 or 128 bits.** Truncation is what makes the signatures small, and the short exposure window is why it is secure enough.
@@ -51,7 +51,7 @@ The repository has both a Python reference implementation for readability, and a
 
 **Can Bitcoin verify these signatures today?** No. That requires a soft fork that adds a signature-checking opcode. The paper proposes how such an opcode should be charged for its verification work, and a BIP is under construction. The code here signs and verifies plain bytes, and contains no transaction, script or address handling. In a transaction, the message would be the 32-byte signature hash.
 
-**What happens if a key signs twice?** Signing two different messages with one key can let someone else forge a signature, which rules out address reuse. A justification for this restriction is provided in the paper. It also means that an unconfirmed transaction cannot be replaced by fee (RBF, [BIP 125](https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki)) by simply signing a new version with the same key. We have a method to support replacement safely called "Ratchet chains", which will be published separately. Raising the fee with a child transaction (CPFP) already works, because the child is signed with a different key and uses a different salt.
+**What happens if a key signs twice?** Signing two different messages with one key can let someone else forge a signature, which rules out address reuse. The paper explains why. It also means that an unconfirmed transaction cannot be replaced by fee (RBF, [BIP 125](https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki)) by simply signing a new version with the same key. An extension called Ratchet Chains allows safe fee replacement without increasing the signature size, which stays at 198 bytes for set A and 227 bytes for set B. It is not implemented in this repository and will be published separately. Raising the fee with a child transaction (CPFP) already works, because the child is signed with a different key and uses a different salt.
 
 ### Compared with other schemes
 
@@ -59,13 +59,13 @@ The repository has both a Python reference implementation for readability, and a
 |---|---|---|---|---|---|
 | ECDSA, P2WPKH | BIP 141, 143 | about 72 bytes | 272 WU (68 vB) | no | many |
 | Schnorr, Taproot key path | BIP 340, 341 | 64 bytes | 230 WU (57.5 vB) | no | many |
-| **Winter Solstice A** | no BIP yet | **198 bytes** | 364 WU (91 vB) | yes | one* |
-| **Winter Solstice B** | no BIP yet | **227 bytes** | 393 WU (98.25 vB) | yes | one* |
-| SHRINCS | [BIP 363](https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md) (draft) | 548 to 4,615 bytes, or 5,777 in stateless fallback | not calculated | yes | many |
+| **Winter Solstice A** | no BIP yet | **198 bytes** | 364 WU (91 vB) | yes | one‡ |
+| **Winter Solstice B** | no BIP yet | **227 bytes** | 393 WU (98.25 vB) | yes | one‡ |
+| SHRINCS | [BIP 363](https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md) (draft) | 548 to 4,615 bytes, or 5,777 in stateless fallback | from 765 WU (191.25 vB) | yes | many |
 
-\* Replace-by-fee (RBF) is, however supported with an extra chain element. Winter Solstice keys sign once, which matches how Bitcoin outputs are normally spent and is what keeps the signature at 198 bytes. SHRINCS outputs commit to a set of one-time keys and include a stateless fallback, at a larger size.
+‡ Each key signs one message, which matches how Bitcoin outputs are normally spent. Replace-by-fee needs the Ratchet Chains extension, which keeps the signature the same size but is not yet published or implemented here. SHRINCS outputs commit to a set of one-time keys and include a stateless fallback, at a significantly larger size.
 
-Input weight is for one input with one signature: 164 weight units of non-witness data plus the witness. The Winter Solstice rows assume a dedicated output type whose witness holds only the signature. SHRINCS sizes are from version 0.2.0 of BIP 363.
+Input weight is for one input with one signature: 164 weight units of non-witness data plus the witness. The Winter Solstice rows assume a dedicated output type whose witness holds only the signature. SHRINCS sizes are from version 0.2.0 of BIP 363. The SHRINCS figure is our calculation for its smallest signature, and assumes that the output holds a hash of the 48-byte public key, so the key is sent in the witness. BIP 363 does not specify this.
 
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) (P2MR, currently a draft) proposes an output type without Taproot's key path, and leaves post-quantum signatures to later proposals. A Winter Solstice opcode could be used inside a P2MR script. The input would then be larger than shown above, because the witness must also carry the script and its Merkle path, but the signature would stay the same size.
 
