@@ -41,6 +41,20 @@ To this we add:
 
 The verifier recomputes the public key from the signature and compares its hash with the address, so the public key doesn't take up space on the chain. Sections 2 and 3 of the paper give the construction and the security argument, and Section 5 covers verification cost and the opcode.
 
+## Security
+
+The security analysis of our scheme is an adaptation of the analysis by Hülsing, adapted for the use of hash chains with parameterized girth, the salt for every hash application on the chains, and the use of a fixed valued checksum without any additional checksum chains. The hash function, namely SHA-256, is modeled as a random oracle.
+
+Security can be broken down into security at rest and security during a transfer. At rest, an attacker sees only the address (i.e., not the public key) and must find a preimage of a 160-bit truncated hash (namely the address). Doing so requires about 2^160 work, or 2^160/U against any of U addresses at once.
+
+During a transfer, an attacker may observe a message-signature pair and (1) find a second message whose wN-bit digest equals the signed one (wN = 120 for set A and 130 for set B); (2) invert a G-bit chain step (G = 120 or 128) and then find a message whose digest is consistent with the inverted chain (this attack route requires more than a single inversion); or (3) find an input value whose hash (when applied to the value along with the position and other inputs) collides with a value on one of the chains before reaching the public key component on the said chain. These three routes correspond to a second preimage attack, a preimage attack, and a second preimage attack requiring about 2^wN, 2^G, and 2^G hash queries, respectively.
+
+The salt, unknown until signing, prevents an attacker who chooses the message from pre-computing digest collisions. The time estimates we give are lower bounds on the attacker's time. The lower bound corresponds to an amount of work of 2^G/(2N·L^2) hash function computations, which includes the loss of the security reduction, at 2^70 hashes per second. (See Section 3.3 of Hülsing for the concrete bounds.)
+
+The parameters we have chosen give millennia of security at rest, and accept a lower but ample security level of more than a year against attacks during a transfer. A transfer lasts from minutes to, at worst, days. Since domain separation (through the inclusion of position and chain index in hash applications) is not employed in the WOTS scheme of Hülsing on which our bounds are based, our attack time estimates are extremely conservative.
+
+Hülsing, A.: [W-OTS+ – shorter signatures for hash-based signature schemes](https://eprint.iacr.org/2017/965). In: Progress in Cryptology – AFRICACRYPT 2013. LNCS, vol. 7918, pp. 173–188. Springer (2013).
+
 ## About this code
 
 This is research code, written to show developers how the scheme in the paper can be implemented. A few short Python functions alongside a paper are usually easier to follow than the paper alone. It is specifically not a secure drop-in library: it has not been audited, does not handle keys safely, and it should not be used to protect real money.
