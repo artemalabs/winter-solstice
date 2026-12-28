@@ -20,6 +20,8 @@ Each set also has a variant with a higher target sum (A+ and B+), keeping the si
 
 \* A 32-byte public key hash is just as easy to use. The signature stays the same size and verification costs remain the same, but each associated output is 12 bytes larger. Finding a preimage of a 20-byte hash takes about 2^160 hash evaluations classically, or about 2^80 sequential Grover iterations on an ideal quantum computer, which is enough when one person controls the private key. Outputs that commit to values chosen by several parties, such as a multisig, should use 32 bytes, because a collision in a 20-byte hash takes only about 2^80 evaluations classically.
 
+Note: A and A+ can share keys and addresses, as can B and B+. Any practical implementation must therefore either use only one target set (e.g. A+ and B+), chosen by how much verifier work is acceptable, or the target set must be tied to the address by including a set identifier in the address generation hash. Otherwise anyone who sees an A or B signature can cheaply forge an A+ or B+ signature on a different message.
+
 ## Architectural overview
 
 The scheme starts from established work:
@@ -37,7 +39,7 @@ To this we add:
 - **A bound on verification cost derived from Bitcoin's current worst case.** We assume that a full block of signatures must verify on a Raspberry Pi 4 in comparable time to a worst-case block of 80,000 Schnorr signatures. Raising the target sum lowers the verifier's work until it meets that bound, which results in sets A+ and B+.
 - **A proposal for charging the verification opcode in consensus.** Each check is charged its cost in Schnorr verifications against Tapscript's per-input validation budget, and the budget also counts the input's non-witness bytes, so that no block, however its signatures are arranged, can demand much more verification time than a worst-case block today.
 
-The verifier recomputes the public key from the signature and compares its hash with the address, so the public key never goes on chain. Sections 2 and 3 of the paper give the construction and the security argument, and Section 5 covers verification cost and the opcode.
+The verifier recomputes the public key from the signature and compares its hash with the address, so the public key doesn't take up space on the chain. Sections 2 and 3 of the paper give the construction and the security argument, and Section 5 covers verification cost and the opcode.
 
 ## About this code
 
